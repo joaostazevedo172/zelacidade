@@ -1,0 +1,38 @@
+OFÍCIO AUTOMÁTICO ZelaCidade — 2026-11-05
+Para: Drenagem Urbana / Defesa Civil
+
+Encaminhamos 8 solicitação(ões) de munícipes, ordenadas por prioridade:
+
+1. Protocolo ZC-20261105-6C5OF | P1 - Crítica (escore 77.0)
+   Local: Vila Esperança (-23.56100, -46.65500) | Prazo: 2026-11-06T20:37:39
+   Relato: ALERTA AUTOMÁTICO do sensor BUE-001: nível de água no bueiro subiu para 26 cm com chuva de 46 mm/h. Risco de alagamento, bueiro possivelmente entupido.
+
+2. Protocolo ZC-20261105-NQUJ5 | P2 - Alta (escore 68.0)
+   Local: Jardim Primavera (-23.57500, -46.61200) | Prazo: 2026-11-08T20:37:40
+   Relato: ALERTA AUTOMÁTICO do sensor BUE-003: nível de água no bueiro subiu para 18 cm com chuva de 46 mm/h. Risco de alagamento, bueiro possivelmente entupido.
+
+3. Protocolo ZC-20261105-UP5LD | P2 - Alta (escore 68.0)
+   Local: Centro (-23.54800, -46.63600) | Prazo: 2026-11-08T20:37:39
+   Relato: ALERTA AUTOMÁTICO do sensor BUE-002: nível de água no bueiro subiu para 17 cm com chuva de 46 mm/h. Risco de alagamento, bueiro possivelmente entupido.
+
+4. Protocolo ZC-20261105-0K9EP | P2 - Alta (escore 59.4)
+   Local: Parque São Lucas (-23.60319, -46.59214) | Prazo: 2026-10-22T08:18:28
+   Relato: gostaria de informar q a agua invade as casas quando chove na rua das palmeiras, parque sao lucas, em frente ao ponto de onibus. um idoso ja se machucou. por avor resolvam.
+
+5. Protocolo ZC-20261105-AJ0AI | P2 - Alta (escore 52.5)
+   Local: Vila Mariana (-23.52982, -46.57300) | Prazo: 2026-11-02T21:02:00
+   Relato: por favor, o córrego transbordou na rua sete de setembro, vila mariana, perto da escola. o esgoto volta pela rua.
+
+6. Protocolo ZC-20261105-FEDUN | P3 - Média (escore 48.0)
+   Local: Jardim Primavera (-23.56120, -46.65510) | Prazo: 2026-11-04T03:05:34
+   Relato: Boa noite. a galeria pluvial ta entupida na Rua Rio Branco, Jardim Primavera, na frente do posto de saúde.
+
+7. Protocolo ZC-20261105-BF3OU | P3 - Média (escore 47.5)
+   Local: Vila Nova (-23.52478, -46.61360) | Prazo: 2026-11-10T04:29:43
+   Relato: Gostaria de informar que o córrego transbordou na Av. Paulista, Vila Nova, em frente ao ponto de ônibus. Por favor resolvam.
+
+8. Protocolo ZC-20261105-YYLOQ | P3 - Média (escore 47.5)
+   Local: Parque São Lucas (-23.47067, -46.67509) | Prazo: 2026-10-26T23:54:56
+   Relato: Gostaria de informar q a rua alaga toda vez q chove na Av. Santos Dumont, Parque Sao Lucas, na frente da creche. Perdemos moveis na ultima chuva. Ja reclamei antes e nada.
+
+Documento gerado automaticamente. Dados pessoais foram removidos conforme a LGPD.

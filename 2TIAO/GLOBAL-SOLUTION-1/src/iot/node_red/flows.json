@@ -1,0 +1,12 @@
+[
+  { "id": "tab_zela", "type": "tab", "label": "ZelaCidade - Bueiros", "disabled": false, "info": "Assina zelacidade/alertas/+ (publicado pela ponte_mqtt.py) e exibe nível, score de anomalia e alertas. Requer node-red-dashboard." },
+  { "id": "broker_local", "type": "mqtt-broker", "name": "Mosquitto local", "broker": "localhost", "port": "1883", "clientid": "nodered-zelacidade", "autoConnect": true, "usetls": false, "protocolVersion": "4", "keepalive": "60", "cleansession": true },
+  { "id": "ui_tab", "type": "ui_tab", "name": "ZelaCidade", "icon": "dashboard", "order": 1 },
+  { "id": "ui_grupo", "type": "ui_group", "name": "Nível de água nos bueiros", "tab": "ui_tab", "order": 1, "disp": true, "width": "12" },
+  { "id": "mqtt_in", "type": "mqtt in", "z": "tab_zela", "name": "alertas IA", "topic": "zelacidade/alertas/+", "qos": "1", "datatype": "json", "broker": "broker_local", "x": 120, "y": 120, "wires": [["fn_nivel", "fn_alerta"]] },
+  { "id": "fn_nivel", "type": "function", "z": "tab_zela", "name": "série por sensor", "func": "msg.topic = msg.payload.sensor_id;\nmsg.payload = msg.payload.nivel_cm;\nreturn msg;", "outputs": 1, "x": 340, "y": 80, "wires": [["ui_chart"]] },
+  { "id": "ui_chart", "type": "ui_chart", "z": "tab_zela", "name": "Nível (cm)", "group": "ui_grupo", "order": 1, "width": "12", "height": "6", "label": "Nível de água (cm)", "chartType": "line", "legend": "true", "xformat": "HH:mm:ss", "interpolate": "linear", "ymin": "0", "ymax": "60", "removeOlder": "10", "removeOlderUnit": "60", "x": 560, "y": 80, "wires": [[]] },
+  { "id": "fn_alerta", "type": "function", "z": "tab_zela", "name": "filtra alertas", "func": "if (msg.payload.alerta) {\n  msg.payload = `⚠️ ${msg.payload.sensor_id} (${msg.payload.bairro}): ${msg.payload.nivel_cm} cm`;\n  return msg;\n}\nreturn null;", "outputs": 1, "x": 340, "y": 160, "wires": [["ui_toast", "debug_alerta"]] },
+  { "id": "ui_toast", "type": "ui_toast", "z": "tab_zela", "position": "top right", "displayTime": "5", "highlight": "red", "name": "Notificação", "x": 560, "y": 140, "wires": [] },
+  { "id": "debug_alerta", "type": "debug", "z": "tab_zela", "name": "log alertas", "active": true, "complete": "payload", "x": 560, "y": 190, "wires": [] }
+]

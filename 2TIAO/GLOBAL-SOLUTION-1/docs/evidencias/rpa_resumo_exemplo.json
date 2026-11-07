@@ -1,0 +1,54 @@
+{
+  "data": "2026-11-05",
+  "encaminhadas": 45,
+  "oficios_gerados": 7,
+  "escaladas_sla": 64,
+  "contatos_expurgados": 0,
+  "indicadores": {
+    "total": 183,
+    "abertas": 103,
+    "concluidas": 80,
+    "atrasadas": 64,
+    "pct_concluidas_no_prazo": 82.5,
+    "tempo_medio_resolucao_h": 99.6,
+    "relatos_agrupados_pct": 9.3,
+    "ocorrencias_unicas": 170,
+    "pii_mascarada": 19,
+    "alertas_iot": 46,
+    "por_categoria": {
+      "Iluminação pública": 32,
+      "Alagamento / bueiro": 31,
+      "Árvore / poda": 29,
+      "Lixo e entulho": 27,
+      "Sinalização / semáforo": 26,
+      "Calçada / acessibilidade": 20,
+      "Buraco / pavimentação": 18
+    },
+    "por_status": {
+      "CONCLUIDA": 80,
+      "ESCALADA": 64,
+      "ENCAMINHADA": 29,
+      "EM_EXECUCAO": 10
+    },
+    "por_prioridade": {
+      "P1 - Crítica": 1,
+      "P2 - Alta": 55,
+      "P3 - Média": 100,
+      "P4 - Baixa": 27
+    },
+    "por_bairro": {
+      "Parque São Lucas": 23,
+      "Vila Mariana": 21,
+      "Vila Nova": 20,
+      "Jardim Europa": 18,
+      "Vila Esperança": 17,
+      "Cidade Nova": 14,
+      "Jardim América": 14,
+      "Jardim Primavera": 13
+    },
+    "por_origem": {
+      "cidadao": 180,
+      "sensor_iot": 3
+    }
+  }
+}

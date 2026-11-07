@@ -1,0 +1,7 @@
+{
+  "data": "2026-11-05",
+  "encaminhadas": 45,
+  "oficios_gerados": 7,
+  "escaladas_sla": 64,
+  "contatos_expurgados": 0
+}

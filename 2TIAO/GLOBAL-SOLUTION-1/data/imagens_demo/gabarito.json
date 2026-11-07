@@ -1,0 +1,62 @@
+[
+  {
+    "arquivo": "asfalto_00.jpg",
+    "n_buracos": 0,
+    "area_danificada_pct": 0.0
+  },
+  {
+    "arquivo": "asfalto_01.jpg",
+    "n_buracos": 1,
+    "area_danificada_pct": 2.58
+  },
+  {
+    "arquivo": "asfalto_02.jpg",
+    "n_buracos": 1,
+    "area_danificada_pct": 3.05
+  },
+  {
+    "arquivo": "asfalto_03.jpg",
+    "n_buracos": 2,
+    "area_danificada_pct": 5.96
+  },
+  {
+    "arquivo": "asfalto_04.jpg",
+    "n_buracos": 3,
+    "area_danificada_pct": 19.85
+  },
+  {
+    "arquivo": "asfalto_05.jpg",
+    "n_buracos": 0,
+    "area_danificada_pct": 0.0
+  },
+  {
+    "arquivo": "asfalto_06.jpg",
+    "n_buracos": 1,
+    "area_danificada_pct": 4.09
+  },
+  {
+    "arquivo": "asfalto_07.jpg",
+    "n_buracos": 1,
+    "area_danificada_pct": 6.47
+  },
+  {
+    "arquivo": "asfalto_08.jpg",
+    "n_buracos": 2,
+    "area_danificada_pct": 6.76
+  },
+  {
+    "arquivo": "asfalto_09.jpg",
+    "n_buracos": 3,
+    "area_danificada_pct": 8.35
+  },
+  {
+    "arquivo": "asfalto_10.jpg",
+    "n_buracos": 0,
+    "area_danificada_pct": 0.0
+  },
+  {
+    "arquivo": "asfalto_11.jpg",
+    "n_buracos": 1,
+    "area_danificada_pct": 3.86
+  }
+]

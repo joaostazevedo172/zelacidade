@@ -1,0 +1,16 @@
+flowchart TD
+  I((Cidadão relata<br/>ou sensor alerta)) --> V{Dados válidos?}
+  V -- não --> E[Retorna erro<br/>e orienta] --> F1((Fim))
+  V -- sim --> M[Mascarar dados pessoais]
+  M --> C[Classificar categoria + urgência]
+  C --> D{Há relato parecido<br/>até 200 m?}
+  D -- sim --> AG[Agrupar na mesma ocorrência<br/>e reforçar prioridade]
+  D -- não --> NO[Nova ocorrência]
+  AG --> P[Calcular prioridade, SLA e órgão]
+  NO --> P
+  P --> PROT[Gerar protocolo + resposta] --> RB[[Robô RPA a cada 15 min]]
+  RB --> OF[Ofício + e-mail ao órgão<br/>status ENCAMINHADA]
+  OF --> EX[Órgão executa<br/>status EM_EXECUCAO]
+  EX --> SLA{Prazo vencido?}
+  SLA -- sim --> ESC[ESCALADA + aviso ao gestor] --> EX
+  SLA -- não --> CON[CONCLUIDA] --> LG[Após retenção:<br/>expurgo do contato] --> F2((Fim))

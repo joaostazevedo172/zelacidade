@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+data/zelacidade.db
+data/uploads/
+data/rpa_saida/
+src/frontend/node_modules/
+src/frontend/dist/
+.env

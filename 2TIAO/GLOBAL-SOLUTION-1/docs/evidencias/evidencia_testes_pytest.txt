@@ -1,0 +1,28 @@
+plugins: platformdirs-4.13.5, anyio-4.15.1
+collecting ... collected 23 items
+
+tests/test_zelacidade.py::test_preprocessamento_normaliza_girias_e_acentos PASSED [  4%]
+tests/test_zelacidade.py::test_classificacao[tem um buraco enorme na minha rua, carro caiu dentro-buraco_via] PASSED [  8%]
+tests/test_zelacidade.py::test_classificacao[poste apagado faz uma semana, rua escura-iluminacao] PASSED [ 13%]
+tests/test_zelacidade.py::test_classificacao[bueiro entupido e a rua alaga sempre que chove-alagamento_bueiro] PASSED [ 17%]
+tests/test_zelacidade.py::test_classificacao[a \xe1rvore est\xe1 quase caindo em cima da casa-arvore_poda] PASSED [ 21%]
+tests/test_zelacidade.py::test_urgencia_detecta_termos_de_risco PASSED   [ 26%]
+tests/test_zelacidade.py::test_mascaramento_pii PASSED                   [ 30%]
+tests/test_zelacidade.py::test_cifra_demo_reversivel_e_pseudonimo_estavel PASSED [ 34%]
+tests/test_zelacidade.py::test_api_nao_expoe_contato_e_mascara_texto PASSED [ 39%]
+tests/test_zelacidade.py::test_validacao_rejeita_coordenada_fora_do_brasil PASSED [ 43%]
+tests/test_zelacidade.py::test_prioridade_maior_com_urgencia_e_iot PASSED [ 47%]
+tests/test_zelacidade.py::test_duplicados_proximos_sao_agrupados PASSED  [ 52%]
+tests/test_zelacidade.py::test_segmentacao_imagens_sinteticas_iou PASSED [ 56%]
+tests/test_zelacidade.py::test_foto_sem_buraco_tem_severidade_zero PASSED [ 60%]
+tests/test_zelacidade.py::test_upload_foto_api_e_imagem_anonimizada PASSED [ 65%]
+tests/test_zelacidade.py::test_arquivo_invalido_rejeitado PASSED         [ 69%]
+tests/test_zelacidade.py::test_lif_ignora_ruido_e_dispara_em_subida_rapida PASSED [ 73%]
+tests/test_zelacidade.py::test_autoencoder_marca_anomalia_na_enchente PASSED [ 78%]
+tests/test_zelacidade.py::test_leitura_iot_com_alerta_abre_solicitacao_unica PASSED [ 82%]
+tests/test_zelacidade.py::test_robo_rpa_encaminha_e_escala PASSED        [ 86%]
+tests/test_zelacidade.py::test_revisao_humana_reclassifica PASSED        [ 91%]
+tests/test_zelacidade.py::test_indicadores PASSED                        [ 95%]
+tests/test_zelacidade.py::test_qubo_respeita_restricoes PASSED           [100%]
+
+============================== 23 passed in 3.38s ==============================

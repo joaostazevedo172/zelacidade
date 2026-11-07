@@ -1,0 +1,24 @@
+flowchart LR
+  subgraph Cidadão
+    A[App React<br/>Relatar / Acompanhar]
+  end
+  subgraph Campo["Campo (IoT)"]
+    S[ESP32 + HC-SR04<br/>nível do bueiro] -- MQTT --> B[(Broker<br/>Mosquitto)]
+    SIM[Simulador Python<br/>dados simulados] -- MQTT --> B
+  end
+  B --> P[Ponte MQTT<br/>Autoencoder + Neurônio LIF]
+  P -- alertas MQTT --> NR[Dashboard<br/>Node-RED]
+  P -- REST --> API
+  A -- REST --> API[API FastAPI]
+  subgraph IA["Pipeline de IA (Python)"]
+    G[Governança LGPD<br/>mascara PII, valida] --> N[NLP<br/>TF-IDF + Regressão Logística<br/>urgência + duplicados]
+    V[Visão computacional<br/>OpenCV: qualidade, segmentação,<br/>desfoque de rostos] --> PR
+    N --> PR[Priorização explicável<br/>escore 0-100 + SLA + órgão]
+    C[Open-Meteo API<br/>previsão de chuva] --> PR
+    PR --> R[Resposta ao cidadão<br/>NLG por template]
+  end
+  API --> G
+  API --> V
+  API --> DB[(SQLite<br/>solicitações + auditoria)]
+  RPA[Robô RPA<br/>ofícios, e-mails, SLA, expurgo LGPD] -- REST --> API
+  GES[Painel do gestor React] -- REST --> API

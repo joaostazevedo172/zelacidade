@@ -1,0 +1,185 @@
+{
+  "nlp": {
+    "n_treino": 1120,
+    "n_teste": 280,
+    "acuracia_teste": 0.9929,
+    "f1_macro_teste": 0.9929,
+    "acuracia_holdout_manual": 0.9286,
+    "f1_macro_holdout_manual": 0.928,
+    "erros_holdout": [
+      {
+        "texto": "Pavimento cedeu do lado do meio-fio e ta crescendo",
+        "esperado": "buraco_via",
+        "previsto": "calcada_acessibilidade"
+      },
+      {
+        "texto": "Qualquer chuvinha a rua vira rio",
+        "esperado": "alagamento_bueiro",
+        "previsto": "buraco_via"
+      }
+    ],
+    "f1_por_classe_teste": {
+      "alagamento_bueiro": 1.0,
+      "arvore_poda": 0.987,
+      "buraco_via": 0.987,
+      "calcada_acessibilidade": 0.988,
+      "iluminacao": 1.0,
+      "lixo_entulho": 0.988,
+      "sinalizacao_semaforo": 1.0
+    }
+  },
+  "visao": {
+    "imagens": [
+      {
+        "arquivo": "asfalto_00.jpg",
+        "buracos_reais": 0,
+        "regioes_detectadas": 0,
+        "area_real_pct": 0.0,
+        "area_detectada_pct": 0.0,
+        "iou": 1.0,
+        "severidade": 0.0
+      },
+      {
+        "arquivo": "asfalto_01.jpg",
+        "buracos_reais": 1,
+        "regioes_detectadas": 1,
+        "area_real_pct": 2.58,
+        "area_detectada_pct": 2.39,
+        "iou": 0.921,
+        "severidade": 0.178
+      },
+      {
+        "arquivo": "asfalto_02.jpg",
+        "buracos_reais": 1,
+        "regioes_detectadas": 1,
+        "area_real_pct": 3.05,
+        "area_detectada_pct": 2.79,
+        "iou": 0.909,
+        "severidade": 0.199
+      },
+      {
+        "arquivo": "asfalto_03.jpg",
+        "buracos_reais": 2,
+        "regioes_detectadas": 2,
+        "area_real_pct": 5.96,
+        "area_detectada_pct": 5.46,
+        "iou": 0.911,
+        "severidade": 0.391
+      },
+      {
+        "arquivo": "asfalto_04.jpg",
+        "buracos_reais": 3,
+        "regioes_detectadas": 2,
+        "area_real_pct": 19.85,
+        "area_detectada_pct": 10.72,
+        "iou": 0.539,
+        "severidade": 0.672
+      },
+      {
+        "arquivo": "asfalto_05.jpg",
+        "buracos_reais": 0,
+        "regioes_detectadas": 0,
+        "area_real_pct": 0.0,
+        "area_detectada_pct": 0.0,
+        "iou": 1.0,
+        "severidade": 0.0
+      },
+      {
+        "arquivo": "asfalto_06.jpg",
+        "buracos_reais": 1,
+        "regioes_detectadas": 1,
+        "area_real_pct": 4.09,
+        "area_detectada_pct": 4.0,
+        "iou": 0.97,
+        "severidade": 0.263
+      },
+      {
+        "arquivo": "asfalto_07.jpg",
+        "buracos_reais": 1,
+        "regioes_detectadas": 1,
+        "area_real_pct": 6.47,
+        "area_detectada_pct": 6.12,
+        "iou": 0.947,
+        "severidade": 0.377
+      },
+      {
+        "arquivo": "asfalto_08.jpg",
+        "buracos_reais": 2,
+        "regioes_detectadas": 2,
+        "area_real_pct": 6.76,
+        "area_detectada_pct": 6.28,
+        "iou": 0.925,
+        "severidade": 0.435
+      },
+      {
+        "arquivo": "asfalto_09.jpg",
+        "buracos_reais": 3,
+        "regioes_detectadas": 2,
+        "area_real_pct": 8.35,
+        "area_detectada_pct": 7.05,
+        "iou": 0.843,
+        "severidade": 0.476
+      },
+      {
+        "arquivo": "asfalto_10.jpg",
+        "buracos_reais": 0,
+        "regioes_detectadas": 0,
+        "area_real_pct": 0.0,
+        "area_detectada_pct": 0.0,
+        "iou": 1.0,
+        "severidade": 0.0
+      },
+      {
+        "arquivo": "asfalto_11.jpg",
+        "buracos_reais": 1,
+        "regioes_detectadas": 1,
+        "area_real_pct": 3.86,
+        "area_detectada_pct": 3.59,
+        "iou": 0.929,
+        "severidade": 0.242
+      }
+    ],
+    "iou_medio": 0.908,
+    "acerto_presenca_buraco": 1.0
+  },
+  "iot_autoencoder": {
+    "n_janelas_treino": 5508,
+    "limiar_erro": 0.0072469147638277095,
+    "erro_medio_treino": 0.0008911159116115151
+  },
+  "iot_avaliacao": {
+    "BUE-001": {
+      "leituras": 2016,
+      "nivel_max_cm": 53.3,
+      "falsos_disparos_tempo_seco_LIF": 0,
+      "falsos_disparos_tempo_seco_ingenuo": 12,
+      "spikes_durante_chuva_LIF": 33,
+      "alertas_emitidos": 66,
+      "alertas_com_nivel_normal_(<15cm)": 0,
+      "antecedencia_spike_ate_nivel_critico_min": 35,
+      "primeiro_alerta_ts": "2026-10-03T17:10:00"
+    },
+    "BUE-002": {
+      "leituras": 2016,
+      "nivel_max_cm": 32.3,
+      "falsos_disparos_tempo_seco_LIF": 0,
+      "falsos_disparos_tempo_seco_ingenuo": 13,
+      "spikes_durante_chuva_LIF": 19,
+      "alertas_emitidos": 22,
+      "alertas_com_nivel_normal_(<15cm)": 0,
+      "antecedencia_spike_ate_nivel_critico_min": 70,
+      "primeiro_alerta_ts": "2026-10-03T17:25:00"
+    },
+    "BUE-003": {
+      "leituras": 2016,
+      "nivel_max_cm": 32.1,
+      "falsos_disparos_tempo_seco_LIF": 0,
+      "falsos_disparos_tempo_seco_ingenuo": 10,
+      "spikes_durante_chuva_LIF": 19,
+      "alertas_emitidos": 22,
+      "alertas_com_nivel_normal_(<15cm)": 0,
+      "antecedencia_spike_ate_nivel_critico_min": 70,
+      "primeiro_alerta_ts": "2026-10-03T17:25:00"
+    }
+  }
+}
