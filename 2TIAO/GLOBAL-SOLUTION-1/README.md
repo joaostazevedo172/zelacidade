@@ -139,6 +139,7 @@ Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e fig
 > **Prioridade por escore aditivo explicável:** cada componente aparece para o cidadão e para o gestor. A IA sugere, e o gestor pode reclassificar (revisão humana, LGPD art. 20).
 > **Autoencoder + LIF:** o autoencoder detecta "fora do normal" sem precisar de exemplos rotulados de enchente; o LIF filtra ruído e só gera evento numa subida sustentada (ideal para ESP32 a bateria).
 > **MQTT:** protocolo leve publish/subscribe, padrão para sensores com conectividade instável.
+> **Design system (front-end):** paleta fechada (canvas quente, tinta quase-preta, um acento azul), escala de espaço 8pt, Instrument Serif nos títulos e Manrope no texto (self-hosted via @fontsource), família de raios, três sombras e um único easing `cubic-bezier(0.16, 1, 0.3, 1)`, com `prefers-reduced-motion`. Todos os valores ficam em um único `:root` em `src/frontend/src/styles.css`.
 > **Resposta por template:** determinística e auditável. LLM só como opção, recebendo o texto já mascarado.
 
 ### 📢 Observações Gerais

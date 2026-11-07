@@ -1,10 +1,23 @@
 """
-Gera docs/GS_2026-2_ZelaCidade.pdf (HTML -> PDF via Playwright/Chromium).
-Os trechos de código são extraídos dos arquivos-fonte (texto selecionável, não imagem).
-Edite INTEGRANTES / GRUPO / LINKS abaixo e rode:  python scripts/gerar_pdf.py
+Gera docs/GS_2026-2_ZelaCidade.pdf seguindo as normas da ABNT
+(NBR 14724 — trabalhos acadêmicos; NBR 6023 — referências; NBR 6024 — numeração
+progressiva; NBR 6027 — sumário; NBR 10520 — citações).
+
+- A4, margens: superior e esquerda 3 cm; inferior e direita 2 cm.
+- Arial 12 pt no texto; 10 pt em legendas, fontes, tabelas, códigos e nota da folha de rosto.
+- Entrelinhas 1,5 no texto; simples em legendas, tabelas, códigos e referências.
+- Parágrafos justificados com recuo de 1,25 cm na primeira linha.
+- Seções primárias em nova página, numeradas, CAIXA ALTA e negrito.
+- Paginação no canto superior direito (2 cm da borda), contada a partir da folha
+  de rosto e exibida a partir da Introdução.
+- Ilustrações e tabelas com título acima e fonte abaixo.
+- Os códigos são extraídos dos arquivos-fonte como texto (não imagem).
+
+Uso: python scripts/gerar_pdf.py
 """
 import html
 import inspect
+import io
 import json
 import re
 import sys
@@ -13,330 +26,443 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from PIL import Image  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
+from pypdf import PdfReader, PdfWriter  # noqa: E402
+from reportlab.lib.units import cm  # noqa: E402
+from reportlab.pdfgen import canvas  # noqa: E402
 
 from src.backend import app as app_mod, governanca, nlp, priorizacao, quantico_qubo, rpa_bot, visao  # noqa: E402
 from src.iot import anomalia  # noqa: E402
 
-# ------------------------------------------------------------------ PREENCHER
+# ------------------------------------------------------------------ DADOS DA ENTREGA
 GRUPO = "Sinapse Urbana"
-TURMA = "2TIAOR-2026 — Graduação em Inteligência Artificial (2º ano)"
-INTEGRANTES = [
-    ("Miriã Leal Mantovani", "RM567811"),
-    ("João Pedro Santos Azevedo", "RM566701"),
-]
+TURMA = "2TIAOR-2026"
+CURSO = "Graduação em Inteligência Artificial"
+INTEGRANTES = [("João Pedro Santos Azevedo", "RM566701"), ("Miriã Leal Mantovani", "RM567811")]  # ordem alfabética
 TUTOR = "Leonardo Ruiz Orabona"
 COORDENADOR = "André Godoi Chiovato"
 LINK_VIDEO = "https://www.youtube.com/watch?v=tYKoKnDe_Nc"
 LINK_GITHUB = "https://github.com/joaostazevedo172/zelacidade"
 LINK_VERCEL = "https://zelacidade.vercel.app"
-# ---------------------------------------------------------------------------
+LOCAL, ANO = "São Paulo", "2026"
+ACESSO = "7 nov. 2026"
+# ------------------------------------------------------------------------------------
 
 M = json.loads((ROOT / "docs" / "metricas.json").read_text(encoding="utf-8"))
-IMG = (ROOT / "docs" / "img").as_uri()
+IMG = ROOT / "docs" / "img"
+FONTE_AUTORES = f"Fonte: elaborado pelos autores ({ANO})."
+
+# recortes das capturas altas para caber na página
+_painel = Image.open(IMG / "04_painel_gestor.png")
+_painel.crop((0, 0, _painel.width, min(_painel.height, int(_painel.width * 1.05)))).save(IMG / "pdf_painel_topo.png")
+
+_n = {"Figura": 0, "Tabela": 0, "Quadro": 0, "Código": 0}
 
 
-def code(obj_or_text, titulo, max_linhas=60):
+def _num(tipo):
+    _n[tipo] += 1
+    return f"{tipo} {_n[tipo]}"
+
+
+def fig(arquivo, titulo, largura="100%", fonte=FONTE_AUTORES):
+    return (f'<figure class="ilus"><figcaption>{_num("Figura")} – {titulo}</figcaption>'
+            f'<img src="{(IMG / arquivo).as_uri()}" style="max-width:{largura}"><p class="fonte">{fonte}</p></figure>')
+
+
+def tabela(tipo, titulo, cabecalho, linhas, fonte=FONTE_AUTORES, nota=""):
+    th = "".join(f"<th>{c}</th>" for c in cabecalho)
+    tr = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in l) + "</tr>" for l in linhas)
+    nota = f'<p class="fonte">Nota: {nota}</p>' if nota else ""
+    return (f'<figure class="tab {tipo.lower()}"><figcaption>{_num(tipo)} – {titulo}</figcaption>'
+            f'<table><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table><p class="fonte">{fonte}</p>{nota}</figure>')
+
+
+def codigo(obj_or_text, titulo, arquivo, max_linhas=55):
     src = obj_or_text if isinstance(obj_or_text, str) else inspect.getsource(obj_or_text)
     linhas = src.rstrip().splitlines()
     if len(linhas) > max_linhas:
-        linhas = linhas[:max_linhas] + ["    # ... (trecho abreviado — ver arquivo completo no repositório)"]
-    return f'<figure class="code"><figcaption>{html.escape(titulo)}</figcaption><pre>{html.escape(chr(10).join(linhas))}</pre></figure>'
+        linhas = linhas[:max_linhas] + ["    # ... (trecho abreviado; ver o arquivo completo no repositório)"]
+    return (f'<figure class="cod"><figcaption>{_num("Código")} – {titulo}</figcaption>'
+            f'<pre>{html.escape(chr(10).join(linhas))}</pre><p class="fonte">Fonte: elaborado pelos autores ({ANO}), arquivo <span class="mono">{arquivo}</span>.</p></figure>')
 
 
-def fig(arquivo, legenda, largura="100%"):
-    return f'<figure class="img"><img src="{IMG}/{arquivo}" style="max-width:{largura}"><figcaption>{legenda}</figcaption></figure>'
+def pre(texto, titulo, fonte):
+    return (f'<figure class="cod"><figcaption>{_num("Quadro")} – {titulo}</figcaption>'
+            f'<pre>{html.escape(texto)}</pre><p class="fonte">{fonte}</p></figure>')
+
+
+def br(x, d=1):
+    return f"{x:.{d}f}".replace(".", ",")
 
 
 def pct(x):
-    return f"{x * 100:.1f}%".replace(".", ",")
+    return br(x * 100) + "%"
 
 
-fonte_firmware = (ROOT / "src/iot/esp32_wokwi/sketch.ino").read_text(encoding="utf-8")
-loop_fw = fonte_firmware[fonte_firmware.index("void loop()"):]
-
+# ------------------------------------------------------------------ dados para o texto
 nlp_m, vis_m, iot_m = M["nlp"], M["visao"], M["iot_avaliacao"]
-linhas_vis = "".join(
-    f"<tr><td>{l['arquivo']}</td><td>{l['buracos_reais']}</td><td>{l['regioes_detectadas']}</td>"
-    f"<td>{l['area_real_pct']}</td><td>{l['area_detectada_pct']}</td><td>{l['iou']}</td></tr>" for l in vis_m["imagens"])
-linhas_iot = "".join(
-    f"<tr><td>{k}</td><td>{v['nivel_max_cm']}</td><td>{v['falsos_disparos_tempo_seco_ingenuo']}</td>"
-    f"<td>{v['falsos_disparos_tempo_seco_LIF']}</td><td>{v['spikes_durante_chuva_LIF']}</td>"
-    f"<td>{v['antecedencia_spike_ate_nivel_critico_min']} min</td><td>{v['alertas_com_nivel_normal_(<15cm)']}</td></tr>"
-    for k, v in iot_m.items())
-linhas_f1 = "".join(f"<tr><td>{nlp.CATEGORIAS_LEGIVEIS[k]}</td><td>{v:.3f}</td></tr>" for k, v in nlp_m["f1_por_classe_teste"].items())
-erros_hd = "".join(f"<li>“{html.escape(e['texto'])}” — esperado <i>{e['esperado']}</i>, previsto <i>{e['previsto']}</i></li>" for e in nlp_m["erros_holdout"])
-pytest_txt = html.escape((ROOT / "docs/evidencias/evidencia_testes_pytest.txt").read_text(encoding="utf-8"))
-ponte_txt = html.escape("\n".join((ROOT / "docs/evidencias/evidencia_ponte_mqtt.log").read_text(encoding="utf-8").splitlines()[18:40]))
-oficio_txt = html.escape("\n".join((ROOT / "docs/evidencias/oficio_drenagem_exemplo.txt").read_text(encoding="utf-8").splitlines()[:14]))
-integrantes_html = "".join(f"<li><b>{n}</b> — {rm}</li>" for n, rm in INTEGRANTES)
+fw = (ROOT / "src/iot/esp32_wokwi/sketch.ino").read_text(encoding="utf-8")
+loop_fw = fw[fw.index("void loop()"):]
+pytest_txt = (ROOT / "docs/evidencias/evidencia_testes_pytest.txt").read_text(encoding="utf-8")
+pytest_txt = "\n".join(l for l in pytest_txt.splitlines() if "PASSED" in l or "passed" in l)
+ponte_txt = "\n".join((ROOT / "docs/evidencias/evidencia_ponte_mqtt.log").read_text(encoding="utf-8").splitlines()[18:38])
+oficio_txt = "\n".join((ROOT / "docs/evidencias/oficio_drenagem_exemplo.txt").read_text(encoding="utf-8").splitlines()[:12])
+rpa_res = json.loads((ROOT / "docs/evidencias/rpa_resumo_exemplo.json").read_text(encoding="utf-8"))
 
-HTML = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
-@page {{ size: A4; margin: 20mm 18mm 18mm 18mm; }}
-body {{ font-family: 'Inter','Segoe UI',Arial,sans-serif; font-size: 10.5pt; line-height: 1.5; color: #1b2430; }}
-h1 {{ font-size: 18pt; color: #083f76; border-bottom: 2px solid #083f76; padding-bottom: 4px; margin-top: 0; page-break-before: always; }}
-h2 {{ font-size: 13pt; color: #0b5cab; margin: 18px 0 6px; page-break-after: avoid; }}
-h3 {{ font-size: 11pt; margin: 12px 0 4px; page-break-after: avoid; }}
-p {{ margin: 5px 0; text-align: justify; }}
-a {{ color: #0b5cab; }}
-table {{ border-collapse: collapse; width: 100%; font-size: 9pt; margin: 8px 0; page-break-inside: avoid; }}
-th, td {{ border: 1px solid #cfd8e3; padding: 4px 6px; text-align: left; vertical-align: top; }}
-th {{ background: #eaf2fc; }}
-figure {{ margin: 10px 0; page-break-inside: avoid; }}
-figure.img {{ text-align: center; }}
-figure.img img {{ border: 1px solid #dde3ea; max-height: 200mm; width: auto; }}
-figure.img.alto img {{ max-height: 150mm; }}
-figcaption {{ font-size: 8.5pt; color: #5b6776; margin-top: 3px; }}
-figure.code figcaption {{ font-weight: 600; color: #083f76; margin: 0 0 2px; }}
-pre {{ font-family: 'DejaVu Sans Mono',Consolas,monospace; font-size: 7.6pt; line-height: 1.35; background: #f6f8fa; border: 1px solid #dde3ea;
-      border-radius: 4px; padding: 7px 9px; white-space: pre-wrap; word-break: break-word; margin: 0; }}
-.capa {{ height: 250mm; display: flex; flex-direction: column; justify-content: space-between; }}
-.capa h1 {{ page-break-before: avoid; border: 0; font-size: 28pt; margin: 0; }}
-.capa .sub {{ font-size: 13pt; color: #0b5cab; }}
-.capa ul {{ list-style: none; padding: 0; font-size: 11.5pt; }}
-.caixa {{ background: #fff4e5; border-left: 4px solid #ef6c00; padding: 7px 10px; margin: 8px 0; font-size: 9.5pt; }}
-.ok {{ background: #e8f5e9; border-left-color: #2e7d32; }}
-.duas {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
-.sumario li {{ margin: 3px 0; }}
+autores_capa = "".join(f"<p>{n.upper()}</p>" for n, _ in INTEGRANTES)
+autores_rosto = "".join(f"<p>{n.upper()} – {rm}</p>" for n, rm in INTEGRANTES)
+
+# Sumário: (nível, título, id) — páginas preenchidas na segunda passagem
+SUMARIO = [
+    (1, "1 INTRODUÇÃO", "s1"), (2, "1.1 PROBLEMA E CONTEXTO", "s11"), (2, "1.2 PÚBLICO BENEFICIADO", "s12"),
+    (2, "1.3 OBJETIVO", "s13"), (2, "1.4 OBJETIVOS DE DESENVOLVIMENTO SUSTENTÁVEL", "s14"),
+    (1, "2 DESENVOLVIMENTO", "s2"), (2, "2.1 FUNCIONAMENTO E ARQUITETURA", "s21"),
+    (2, "2.2 TECNOLOGIAS UTILIZADAS E JUSTIFICATIVA", "s22"), (2, "2.3 ORIGEM E TRATAMENTO DOS DADOS", "s23"),
+    (2, "2.4 CÓDIGOS PRINCIPAIS", "s24"), (2, "2.5 GOVERNANÇA E PROTEÇÃO DE DADOS", "s25"),
+    (1, "3 RESULTADOS OBTIDOS", "s3"), (2, "3.1 PROCESSAMENTO DE LINGUAGEM NATURAL", "s31"),
+    (2, "3.2 VISÃO COMPUTACIONAL", "s32"), (2, "3.3 IOT, AUTOENCODER E NEURÔNIO LIF", "s33"),
+    (2, "3.4 AUTOMAÇÃO RPA", "s34"), (2, "3.5 TELAS DO PROTÓTIPO", "s35"), (2, "3.6 TESTES AUTOMATIZADOS", "s36"),
+    (2, "3.7 MEDIÇÃO DE IMPACTO", "s37"),
+    (1, "4 CONCLUSÕES", "s4"), (2, "4.1 LIMITAÇÕES", "s41"), (2, "4.2 PRÓXIMOS PASSOS", "s42"),
+    (0, "REFERÊNCIAS", "ref"), (0, "APÊNDICE A – LINKS DA ENTREGA", "apA"),
+]
+TIT = {i: t for _, t, i in SUMARIO}
+
+
+def h1(i):
+    return f'<h1 id="{i}">{TIT[i]}</h1>'
+
+
+def h2(i):
+    return f'<h2 id="{i}">{TIT[i]}</h2>'
+
+
+def h3(t):
+    return f"<h3>{t}</h3>"
+
+
+def montar_html(paginas: dict) -> str:
+    for k in _n:
+        _n[k] = 0
+    sumario = "".join(
+        f'<div class="sum n{n}"><span class="t">{t}</span><span class="pg">{paginas.get(i, "")}</span></div>'
+        for n, t, i in SUMARIO)
+
+    q_ods = tabela("Quadro", "ODS relacionados e contribuição do ZelaCidade", ["ODS", "Metas", "Contribuição"], [
+        ["11 – Cidades e comunidades sustentáveis", "11.2, 11.5, 11.7", "Prioriza calçadas e acessibilidade; alerta de alagamento de 35 a 70 min antes do nível crítico (simulação); espaços públicos mais seguros (iluminação e sinalização)."],
+        ["9 – Indústria, inovação e infraestrutura", "9.1", "Manutenção da infraestrutura orientada por dados e evidências (foto, sensor, relatos agrupados)."],
+        ["16 – Paz, justiça e instituições eficazes", "16.6, 16.7", "Protocolo e acompanhamento público, trilha de auditoria, prazos (SLA) e decisões da IA explicadas e revisáveis."]],
+        fonte=f"Fonte: elaborado pelos autores ({ANO}), com base em Nações Unidas Brasil ([s. d.]).")
+
+    q_tec = tabela("Quadro", "Disciplinas, aplicação no projeto e justificativa", ["Disciplina", "Aplicação", "Justificativa"], [
+        ["Busca de dados e APIs REST", "API própria em FastAPI (documentação Swagger em /docs) e consumo da API Open-Meteo", "O padrão REST integra app, robô, sensores e painel; a chuva prevista altera o risco de um bueiro entupido."],
+        ["RPA e BPM", "Robô em Python que opera a API como um atendente; processo modelado (Figura 2)", "Elimina a triagem e o encaminhamento manuais, a etapa mais lenta do fluxo atual."],
+        ["Front-end (React + Vite)", "App do cidadão e painel do gestor, com design system próprio", "Componentes reutilizáveis, interface responsiva e uma só base para cidadão e gestor."],
+        ["Processamento de linguagem natural", "Pré-processamento, TF-IDF de palavras e caracteres, regressão logística, léxico de urgência, similaridade de cosseno", "Modelo explicável, rápido, que roda sem internet e não envia dados do cidadão a terceiros."],
+        ["IA generativa e redes neurais", "Autoencoder (mesma família dos VAEs) para anomalias no sensor; resposta em linguagem natural por modelo de texto", "Detecta o comportamento fora do normal sem exemplos rotulados de enchente; a resposta por modelo é auditável."],
+        ["Visão computacional", "Laplaciano, CLAHE, filtro bilateral, limiarização de Otsu, morfologia, contornos, Haar Cascade", "Estima a gravidade do buraco pela foto e protege a privacidade de quem aparece nela."],
+        ["IoT, MQTT e Node-RED", "Firmware ESP32 (Wokwi), simulador, ponte MQTT e fluxo Node-RED", "O MQTT é leve e tolera conexões instáveis, cenário comum de sensores urbanos."],
+        ["Governança de IA e de dados", "Mascaramento de dados pessoais, pseudonimização, consentimento, retenção, auditoria e revisão humana", "Atende à LGPD (arts. 6.º, 9.º, 18 e 20) e gera confiança do cidadão."],
+        ["Computação neuromórfica", "Neurônio Leaky Integrate-and-Fire simulado em software", "Processamento por eventos: o sensor só comunica uma subida sustentada, economizando energia e rede."],
+        ["Computação quântica", "Formulação QUBO da alocação de equipes, resolvida classicamente", "Mostra como o problema seria levado a um annealer ou ao QAOA; é exploratória e não interfere nas decisões."]])
+
+    q_dados = tabela("Quadro", "Origem, tratamento e limitações das bases de dados", ["Base", "Origem", "Tratamento", "Limitações"], [
+        ["solicitacoes_demo.csv (1.400 relatos)", "Sintética: gerador com 7 categorias inspiradas nos serviços do SP156, escrita informal, 10% com dois problemas e 15% com dados pessoais fictícios", "Normalização, remoção de stopwords e gírias, TF-IDF; divisão estratificada 80/20", "Vocabulário limitado, o que deixa o teste otimista"],
+        ["holdout_manual.csv (28 relatos)", "Escrita pelos autores, sem o gerador", "Apenas avaliação", "Amostra pequena"],
+        ["imagens_demo/ (12 imagens)", "Sintética: textura de asfalto com 0 a 3 buracos e máscara-gabarito", "Redimensionamento, recodificação JPEG (remove EXIF), segmentação", "Não substitui fotos reais"],
+        ["sensores_demo.csv (6.048 leituras)", "Simulada: modelo físico simples de chuva e drenagem, com ruído e 2 eventos de chuva forte", "Janelas de 1 h normalizadas; treino só com tempo seco", "Não representa entupimento progressivo nem falha de sensor"],
+        ["Open-Meteo", "API pública real de previsão do tempo", "Soma da chuva prevista em 24 h, cache de 30 min", "Sem internet, usa o modo offline identificado na resposta"]])
+
+    t_nlp = tabela("Tabela", "Desempenho do classificador de texto", ["Métrica", "Valor"], [
+        [f"Acurácia no teste sintético (n = {nlp_m['n_teste']})", pct(nlp_m['acuracia_teste'])],
+        ["F1-macro no teste sintético", br(nlp_m['f1_macro_teste'], 3)],
+        ["Acurácia no holdout escrito à mão (n = 28)", pct(nlp_m['acuracia_holdout_manual'])],
+        ["F1-macro no holdout escrito à mão", br(nlp_m['f1_macro_holdout_manual'], 3)]],
+        nota="bases de demonstração descritas no Quadro 3.")
+    t_vis = tabela("Tabela", "Segmentação de buracos nas imagens com gabarito",
+                   ["Imagem", "Buracos reais", "Regiões detectadas", "Área real (%)", "Área detectada (%)", "IoU"],
+                   [[l["arquivo"], l["buracos_reais"], l["regioes_detectadas"], br(l["area_real_pct"], 2), br(l["area_detectada_pct"], 2), br(l["iou"], 3)] for l in vis_m["imagens"]],
+                   nota="imagens sintéticas.")
+    t_iot = tabela("Tabela", "Neurônio LIF comparado a um limiar simples de subida",
+                   ["Sensor", "Nível máx. (cm)", "Falsos disparos, limiar simples", "Falsos disparos, LIF", "Spikes LIF na chuva", "Antecedência até 30 cm"],
+                   [[k, br(v["nivel_max_cm"]), v["falsos_disparos_tempo_seco_ingenuo"], v["falsos_disparos_tempo_seco_LIF"], v["spikes_durante_chuva_LIF"], f"{v['antecedencia_spike_ate_nivel_critico_min']} min"] for k, v in iot_m.items()],
+                   nota="dados simulados; falso disparo = disparo em tempo seco.")
+    q_lgpd = tabela("Quadro", "Princípios da LGPD e sua implementação", ["Princípio", "Implementação"], [
+        ["Minimização e finalidade", "O texto público é guardado com CPF, telefone, e-mail e placa substituídos por marcadores; a coordenada é a do problema."],
+        ["Consentimento", "O contato só é guardado com consentimento, pseudonimizado (HMAC-SHA256) e cifrado (cifra demonstrativa)."],
+        ["Retenção", "O contato expira 90 dias após o prazo; o robô RPA apaga e registra o expurgo na auditoria."],
+        ["Segurança da imagem", "A recodificação JPEG remove EXIF/GPS e os rostos são desfocados antes de salvar."],
+        ["Revisão de decisão automatizada (art. 20)", "O gestor pode reclassificar; a ação fica registrada como RECLASSIFICADA_HUMANO."],
+        ["Transparência", "Página Privacidade e endpoint /api/transparencia; a API nunca devolve dados de contato."],
+        ["Qualidade dos dados", "Validação de tamanho do texto, coordenadas no território nacional, tipo e tamanho do arquivo e nitidez da foto."]])
+    q_imp = lambda: tabela("Quadro", "Indicadores de impacto", ["Indicador", "Como é medido", "ODS", "Valor no banco de demonstração"], [
+        ["Tempo médio de resolução", "Conclusão menos abertura", "11, 16", "99,6 h"],
+        ["Concluídas no prazo", "Conclusão até o prazo do SLA", "16.6", "82,5%"],
+        ["Retrabalho evitado", "Percentual de relatos agrupados como duplicados", "16.6", "9,2%"],
+        ["Antecedência dos alertas", "Spike LIF até o nível de 30 cm", "11.5", "35 a 70 min"],
+        ["Proteção de dados", "Relatos com dados pessoais ocultados e contatos apagados", "16", "20 relatos"],
+        ["Qualidade da IA", "Taxa de reclassificação pelo gestor", "16.7", "Depende de uso real"],
+        ["Acessibilidade", "Tempo de resolução de calçadas comparado à média", "11.2", "Depende de uso real"]],
+        nota="os status e as datas de conclusão do banco de demonstração foram sorteados para demonstrar o cálculo; não são resultados de impacto.")
+
+    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
+@page {{ size: A4; margin: 3cm 2cm 2cm 3cm; }}
+* {{ box-sizing: border-box; }}
+body {{ margin: 0; font-family: Arial, 'Liberation Sans', sans-serif; font-size: 12pt; line-height: 1.5; color: #000; }}
+p {{ margin: 0; text-align: justify; text-indent: 1.25cm; }}
+.sem-recuo, .sem-recuo p {{ text-indent: 0; }}
+h1 {{ font-size: 12pt; font-weight: bold; text-transform: uppercase; margin: 0 0 18pt; page-break-before: always; text-align: left; }}
+h1.centro {{ text-align: center; }}
+h2 {{ font-size: 12pt; font-weight: normal; text-transform: uppercase; margin: 18pt 0 18pt; page-break-after: avoid; }}
+h3 {{ font-size: 12pt; font-weight: bold; margin: 18pt 0 12pt; page-break-after: avoid; }}
+ul, ol {{ margin: 0 0 0 1.25cm; padding-left: 0.6cm; }}
+li {{ text-align: justify; }}
+a {{ color: #000; text-decoration: none; }}
+.mono {{ font-family: 'Liberation Mono', 'Courier New', monospace; font-size: 10pt; }}
+/* ilustrações, tabelas e quadros: título acima, fonte abaixo, 10 pt, espaço simples */
+figure {{ margin: 18pt 0; page-break-inside: avoid; text-align: center; }}
+figcaption {{ font-size: 10pt; line-height: 1.0; text-align: center; margin-bottom: 6pt; }}
+.fonte {{ font-size: 10pt; line-height: 1.0; text-indent: 0; text-align: left; margin-top: 6pt; }}
+figure.ilus img {{ max-height: 15cm; }}
+table {{ width: 100%; border-collapse: collapse; font-size: 10pt; line-height: 1.0; text-align: left; }}
+th, td {{ padding: 4pt 5pt; vertical-align: top; text-align: left; }}
+th {{ font-weight: bold; }}
+figure.quadro th, figure.quadro td {{ border: 0.75pt solid #000; }}
+figure.tabela table {{ border-top: 1pt solid #000; border-bottom: 1pt solid #000; }}
+figure.tabela thead th {{ border-bottom: 0.75pt solid #000; }}
+figure.tabela td, figure.tabela th {{ text-align: center; }}
+figure.tabela td:first-child, figure.tabela th:first-child {{ text-align: left; }}
+figure.cod pre {{ text-align: left; font-family: 'Liberation Mono', 'Courier New', monospace; font-size: 8.5pt; line-height: 1.15;
+  border: 0.75pt solid #000; padding: 6pt 8pt; margin: 0; white-space: pre-wrap; word-break: break-word; }}
+figure.cod {{ page-break-inside: auto; }}
+/* elementos pré-textuais */
+.capa, .rosto {{ height: 24.6cm; display: flex; flex-direction: column; justify-content: space-between; text-align: center; page-break-after: always; }}
+.capa p, .rosto p {{ text-indent: 0; text-align: center; font-weight: bold; text-transform: uppercase; }}
+.titulo {{ font-size: 12pt; font-weight: bold; }}
+.natureza {{ margin-left: 8cm; text-align: justify !important; font-weight: normal !important; text-transform: none !important; font-size: 10pt; line-height: 1.0; }}
+.resumo p {{ text-indent: 0; line-height: 1.0; }}
+.resumo .pc {{ margin-top: 12pt; }}
+.sum {{ display: flex; align-items: baseline; gap: 4pt; line-height: 1.5; }}
+.sum .t {{ flex: 1; display: flex; overflow: hidden; white-space: nowrap; }}
+.sum .t::after {{ content: ''; flex: 1; border-bottom: 1pt dotted #000; margin: 0 3pt 3pt; }}
+.sum .pg {{ min-width: 1.4em; text-align: right; }}
+.sum.n1 {{ font-weight: bold; }}
+.sum.n0 {{ font-weight: bold; }}
+.refs p {{ text-indent: 0; text-align: left; line-height: 1.0; margin-bottom: 12pt; }}
 </style></head><body>
 
 <section class="capa">
-  <div>
-    <p style="font-size:11pt;color:#5b6776">FIAP — Faculdade de Informática e Administração Paulista</p>
-    <p style="font-size:11pt;color:#5b6776">Global Solution 2026.2 · CitizenTech — Tecnologia centrada no cidadão</p>
-    <br><br>
-    <h1>ZelaCidade</h1>
-    <p class="sub">Triagem inteligente de problemas urbanos com NLP, visão computacional, IoT e automação</p>
-  </div>
-  <div>
-    <p><b>Turma:</b> {TURMA}</p>
-    <p><b>Grupo:</b> {GRUPO}</p>
-    <p><b>Integrantes:</b></p>
-    <ul>{integrantes_html}</ul>
-    <p><b>Tutor:</b> {TUTOR} · <b>Coordenador:</b> {COORDENADOR}</p>
-  </div>
-  <div>
-    <p><b>Vídeo demonstrativo:</b> <a href="{LINK_VIDEO}">{LINK_VIDEO}</a></p>
-    <p><b>Repositório GitHub (privado, compartilhado com fiap-tutoria):</b> <a href="{LINK_GITHUB}">{LINK_GITHUB}</a></p>
-    <p><b>Demonstração online:</b> <a href="{LINK_VERCEL}">{LINK_VERCEL}</a></p>
-    <p style="color:#5b6776">São Paulo, novembro de 2026</p>
-  </div>
+  <div><p>FIAP – FACULDADE DE INFORMÁTICA E ADMINISTRAÇÃO PAULISTA</p><p>{CURSO.upper()}</p><p>TURMA {TURMA}</p></div>
+  <div>{autores_capa}</div>
+  <div><p class="titulo">ZELACIDADE: TRIAGEM INTELIGENTE DE PROBLEMAS URBANOS</p>
+       <p style="font-weight:normal;text-transform:none">Global Solution 2026.2 – CitizenTech · Grupo {GRUPO}</p></div>
+  <div><p>{LOCAL.upper()}</p><p>{ANO}</p></div>
 </section>
 
-<h1>Sumário</h1>
-<ol class="sumario">
-<li>Introdução — problema, contexto, público, objetivo e ODS</li>
-<li>Desenvolvimento — arquitetura, dados, tecnologias por disciplina, códigos principais, governança</li>
-<li>Resultados obtidos — métricas, testes, telas e evidências</li>
-<li>Conclusões — limitações, impacto e próximos passos</li>
-<li>Referências e links</li>
-</ol>
-<div class="caixa"><b>Transparência sobre os dados:</b> todas as bases usadas nos testes (relatos de cidadãos, fotos de asfalto e
-leituras de sensores) são <b>sintéticas, de demonstração</b>, geradas pelo script <code>scripts/gerar_dados_demo.py</code>. Os números
-reais deste documento vêm das fontes citadas. Os resultados de modelos foram medidos pela equipe e podem ser reproduzidos com
-<code>python scripts/avaliar_modelos.py</code>.</div>
+<section class="rosto">
+  <div>{autores_rosto}</div>
+  <div><p class="titulo">ZELACIDADE: TRIAGEM INTELIGENTE DE PROBLEMAS URBANOS</p></div>
+  <div><p class="natureza">Trabalho apresentado à FIAP – Faculdade de Informática e Administração Paulista como Global Solution 2026.2 (CitizenTech) do curso de {CURSO}, 2.º ano, turma {TURMA}, grupo {GRUPO}.<br><br>Tutor: {TUTOR}.<br>Coordenador: {COORDENADOR}.</p></div>
+  <div><p>{LOCAL.upper()}</p><p>{ANO}</p></div>
+</section>
 
-<h1>1. Introdução</h1>
-<h2>1.1 O problema</h2>
-<p>A zeladoria urbana (tapa-buraco, iluminação pública, limpeza, poda de árvores, drenagem, calçadas e sinalização) é o serviço
-público que o cidadão mais sente no dia a dia. Em São Paulo, a central SP156 recebe <b>cerca de 30 mil ligações e 15 mil mensagens
-por dia</b>, com tapa-buraco e poda entre os pedidos mais frequentes (Prefeitura de São Paulo, 2022). Em 2017 a cidade chegou a ter
-<b>cerca de 250 mil solicitações de zeladoria pendentes</b> (Prefeitura de São Paulo, 2021). Em dias de chuva forte, o CGE
-registra dezenas a centenas de pontos de alagamento, muitos ligados a bueiros entupidos.</p>
-<p>Ao conversar sobre o fluxo atual, identificamos quatro dores:</p>
+<section class="resumo" style="page-break-after: always">
+  <h1 class="centro" style="page-break-before: avoid">RESUMO</h1>
+  <p>Este trabalho apresenta o ZelaCidade, prova de conceito de triagem inteligente de solicitações de zeladoria urbana. O cidadão descreve o problema em linguagem natural, com foto opcional, e o sistema oculta dados pessoais, classifica a categoria e a urgência com processamento de linguagem natural, avalia a gravidade da foto com visão computacional, agrupa relatos repetidos, calcula uma prioridade explicável e encaminha a solicitação ao órgão responsável por meio de um robô de automação. Sensores em bueiros (ESP32 e MQTT) usam um autoencoder e um neurônio Leaky Integrate-and-Fire para abrir chamados antes do alagamento. Com bases de demonstração identificadas como tais, o classificador obteve {pct(nlp_m['acuracia_holdout_manual'])} de acurácia em relatos escritos à mão, a segmentação de buracos alcançou IoU médio de {br(vis_m['iou_medio'], 2)} e o neurônio LIF não gerou disparos falsos em tempo seco, antecipando o nível crítico em 35 a 70 minutos. A solução contribui para os ODS 11, 9 e 16.</p>
+  <p class="pc"><b>Palavras-chave:</b> zeladoria urbana; processamento de linguagem natural; visão computacional; Internet das Coisas; LGPD.</p>
+</section>
+
+<section style="page-break-after: always">
+  <h1 class="centro" style="page-break-before: avoid">SUMÁRIO</h1>
+  {sumario}
+</section>
+
+{h1("s1")}
+{h2("s11")}
+<p>A zeladoria urbana (tapa-buraco, iluminação pública, limpeza, poda de árvores, drenagem, calçadas e sinalização) é o serviço público que o cidadão mais percebe no dia a dia. Em São Paulo, a central SP156 recebe cerca de 30 mil ligações e 15 mil mensagens por dia, e tapa-buraco e poda estão entre os pedidos mais frequentes (PREFEITURA DE SÃO PAULO, 2022). Em 2017, a cidade chegou a acumular cerca de 250 mil solicitações de zeladoria pendentes (PREFEITURA DE SÃO PAULO, 2021). Em dias de chuva forte, o Centro de Gerenciamento de Emergências registra dezenas de pontos de alagamento, muitos ligados a bueiros entupidos (CNN BRASIL, [s. d.]).</p>
+<p>Analisando o fluxo atual, identificaram-se quatro dores: a barreira de entrada, pois o cidadão precisa escolher o serviço certo em uma lista longa; a duplicidade, já que vários vizinhos relatam o mesmo buraco e cada relato vira um chamado; a fila sem critério de risco, em que um bueiro entupido antes de uma tempestade espera como uma lixeira quebrada; e a falta de retorno ao cidadão.</p>
+{h2("s12")}
+<p>São beneficiados os cidadãos, principalmente pedestres, pessoas com deficiência, idosos e moradores de áreas sujeitas a alagamento; os gestores e as equipes de subprefeituras e secretarias, que passam a receber uma fila priorizada, sem duplicados e com evidências; e a sociedade, que ganha indicadores públicos de prazo e transparência sobre o uso de dados pessoais.</p>
+{h2("s13")}
+<p>O objetivo é construir uma prova de conceito em que o cidadão relata um problema em linguagem natural e o sistema, de forma explicável e em conformidade com a Lei Geral de Proteção de Dados Pessoais (BRASIL, 2018), classifica o problema, identifica o órgão responsável, agrupa relatos repetidos, calcula uma prioridade baseada em risco, responde com protocolo e prazo e encaminha automaticamente. Sensores IoT em bueiros antecipam alagamentos e abrem chamados sem intervenção humana.</p>
+{h2("s14")}
+<p>O problema relaciona-se aos Objetivos de Desenvolvimento Sustentável 11, 9 e 16 (NAÇÕES UNIDAS BRASIL, [s. d.]), conforme o Quadro 1.</p>
+{q_ods}
+
+{h1("s2")}
+{h2("s21")}
+<p>No fluxo do cidadão, o app React envia o relato à API, que oculta os dados pessoais, aplica o modelo de linguagem (categoria e urgência), analisa a foto, procura duplicados em até 200 m, consulta a previsão de chuva, calcula o escore de prioridade, o prazo e o órgão e devolve o protocolo com uma resposta. No fluxo IoT, um ESP32 com sensor ultrassônico na tampa do bueiro publica o nível da água via MQTT; uma ponte em Python aplica o autoencoder e o neurônio LIF e, em caso de alerta, a API abre uma solicitação automática. No back-office, um robô RPA executado a cada 15 minutos gera ofícios e e-mails por órgão, escala prazos vencidos e apaga contatos após a retenção. A Figura 1 apresenta a arquitetura.</p>
+{fig("arquitetura.png", "Arquitetura do ZelaCidade")}
+{h2("s22")}
+<p>O Quadro 2 relaciona as disciplinas estudadas até a Fase 3 do segundo ano, sua aplicação no projeto e a justificativa de cada escolha. A Figura 2 apresenta o processo de atendimento proposto.</p>
+{q_tec}
+{fig("processo.png", "Processo de atendimento proposto (BPM)", "70%")}
+{h2("s23")}
+<p>Todas as bases usadas nos testes são de demonstração, geradas pelo script <span class="mono">scripts/gerar_dados_demo.py</span>, exceto a API Open-Meteo, que é real (OPEN-METEO, [s. d.]). O Quadro 3 resume a origem, o tratamento e as limitações de cada base.</p>
+{q_dados}
+{h2("s24")}
+<p>Os trechos a seguir foram extraídos diretamente dos arquivos-fonte do repositório. O pré-processamento normaliza a escrita informal do cidadão; a representação combina TF-IDF de palavras e de caracteres, que tolera erros de digitação; e a classificação usa regressão logística (PEDREGOSA et al., 2011).</p>
+{h3("2.4.1 Processamento de linguagem natural")}
+{codigo(nlp.preprocessar, "Pré-processamento do texto", "src/backend/nlp.py")}
+{codigo(nlp.construir_pipeline, "Representação TF-IDF e classificador", "src/backend/nlp.py")}
+{codigo(nlp.calcular_urgencia, "Cálculo de urgência por léxico de risco", "src/backend/nlp.py")}
+<p>A detecção de duplicados combina geografia e texto: relatos abertos da mesma categoria em até 200 m são comparados pela similaridade de cosseno entre vetores TF-IDF.</p>
+{codigo(app_mod.buscar_duplicados, "Busca de relatos duplicados", "src/backend/app.py")}
+{h3("2.4.2 Visão computacional")}
+<p>A segmentação utiliza operações clássicas da biblioteca OpenCV (BRADSKI, 2000): equalização adaptativa, filtro bilateral, correção de iluminação, limiarização de Otsu e morfologia.</p>
+{codigo(visao.segmentar_buracos, "Segmentação de áreas danificadas", "src/backend/visao.py")}
+{codigo(visao.anonimizar_rostos, "Desfoque de rostos", "src/backend/visao.py")}
+{h3("2.4.3 Governança e priorização")}
+{codigo(governanca.mascarar_pii, "Mascaramento de dados pessoais", "src/backend/governanca.py")}
+{codigo(priorizacao.calcular_prioridade, "Escore explicável, prazo e órgão", "src/backend/priorizacao.py")}
+{h3("2.4.4 IoT, autoencoder e neurônio LIF")}
+{codigo(loop_fw, "Laço principal do ESP32 (C++/Arduino)", "src/iot/esp32_wokwi/sketch.ino", 45)}
+{codigo(anomalia.NeuronioLIF, "Neurônio Leaky Integrate-and-Fire", "src/iot/anomalia.py")}
+{codigo(anomalia.DetectorSensor.processar, "Autoencoder, LIF e regra de alerta", "src/iot/anomalia.py")}
+{h3("2.4.5 Automação RPA")}
+{codigo(rpa_bot.executar, "Rotina do robô", "src/backend/rpa_bot.py", 48)}
+{h3("2.4.6 Fundamentos de computação quântica")}
+<p>A alocação de equipes foi formulada como QUBO, formato aceito por annealers quânticos e pelo QAOA. Trata-se de exploração: a matriz é resolvida por força bruta clássica e não interfere nas decisões do sistema.</p>
+{codigo(quantico_qubo.montar_qubo, "Montagem da matriz QUBO", "src/backend/quantico_qubo.py")}
+{h2("s25")}
+<p>O Quadro 4 apresenta como os princípios da LGPD (BRASIL, 2018) foram implementados.</p>
+{q_lgpd}
+
+{h1("s3")}
+<p>Todos os resultados a seguir foram executados e medidos pela equipe sobre as bases de demonstração descritas no Quadro 3 e podem ser reproduzidos com <span class="mono">python scripts/avaliar_modelos.py</span>.</p>
+{h2("s31")}
+<p>A Tabela 1 resume o desempenho do classificador. O resultado no teste sintético é otimista, pois o gerador usa vocabulário limitado; o holdout escrito à mão é a melhor estimativa de uso real. Os dois erros no holdout foram “Pavimento cedeu do lado do meio-fio” (classificado como calçada) e “Qualquer chuvinha a rua vira rio” (classificado como buraco), o que mostra o limite do vocabulário sintético. A Figura 3 apresenta as matrizes de confusão.</p>
+{t_nlp}
+{fig("nlp_matriz_confusao.png", "Matrizes de confusão do classificador")}
+{h2("s32")}
+<p>A segmentação atingiu IoU médio de {br(vis_m['iou_medio'], 3)} e acertou a presença de buraco em {int(vis_m['acerto_presenca_buraco'] * 12)} das 12 imagens (Tabela 2). O pior caso (asfalto_04, buracos grandes e sobrepostos) teve IoU de 0,539, pois a limiarização de Otsu subestima áreas muito grandes (Figura 4).</p>
+{t_vis}
+{fig("visao_segmentacao.png", "Imagem original, contorno detectado e gabarito", "85%")}
+{h2("s33")}
+<p>O autoencoder 12-6-3-6-12 foi treinado com {str(M['iot_autoencoder']['n_janelas_treino'])[:-3]}.{str(M['iot_autoencoder']['n_janelas_treino'])[-3:]} janelas de tempo seco, com limiar no percentil 99,5 do erro de reconstrução. O neurônio LIF foi comparado a um limiar simples (subida maior que 0,6 cm em 5 min), como mostra a Tabela 3, e o comportamento no evento de chuva aparece na Figura 5. O Quadro 5 traz o registro do teste ponta a ponta com MQTT real (Mosquitto, simulador, ponte e API).</p>
+{t_iot}
+{fig("iot_lif_autoencoder.png", "Nível da água, spikes do neurônio LIF e erro do autoencoder", "92%")}
+{pre(ponte_txt, "Registro da ponte MQTT abrindo solicitações automáticas", f"Fonte: elaborado pelos autores ({ANO}), arquivo docs/evidencias/evidencia_ponte_mqtt.log.")}
+{h2("s34")}
+<p>Executado sobre o banco de demonstração, o robô encaminhou {rpa_res['encaminhadas']} solicitações, gerou {rpa_res['oficios_gerados']} ofícios (um por órgão) e escalou as solicitações com prazo vencido. O Quadro 6 mostra o início do ofício gerado para Drenagem, em que a solicitação do sensor aparece em primeiro lugar.</p>
+{pre(oficio_txt, "Ofício gerado automaticamente pelo robô RPA", f"Fonte: elaborado pelos autores ({ANO}), arquivo docs/evidencias/oficio_drenagem_exemplo.txt.")}
+{h2("s35")}
+<p>As Figuras 6 a 10 apresentam as telas do protótipo em funcionamento. A demonstração online está disponível no endereço indicado no Apêndice A.</p>
+{fig("01_relatar_previa_ia.png", "Relato com prévia da IA e aviso de dados pessoais", "72%")}
+{fig("02_resultado_protocolo.png", "Protocolo, prioridade explicada, CPF removido e análise da foto", "72%")}
+{fig("03_acompanhar.png", "Acompanhamento com etapas e trilha de auditoria", "72%")}
+{fig("pdf_painel_topo.png", "Painel do gestor com indicadores e gráficos", "72%")}
+{fig("05_fila_iot.png", "Fila de atendimento com as solicitações geradas por sensores no topo", "100%")}
+{h2("s36")}
+<p>Os 23 testes automatizados (pytest) cobrem NLP, LGPD, validação, priorização, duplicados, visão, upload inválido, LIF, autoencoder, abertura de solicitação por IoT, robô RPA (inclusive prazo vencido), revisão humana, indicadores e QUBO. Todos foram aprovados (Quadro 7).</p>
+{pre(pytest_txt, "Resultado dos testes automatizados", f"Fonte: elaborado pelos autores ({ANO}), arquivo docs/evidencias/evidencia_testes_pytest.txt.")}
+{h2("s37")}
+<p>O Quadro 8 apresenta os indicadores propostos para medir o impacto. Em um piloto real, a comparação seria feita antes e depois da implantação em uma subprefeitura, ao longo de três meses.</p>
+{q_imp()}
+
+{h1("s4")}
+<p>O ZelaCidade demonstra que as técnicas estudadas até a Fase 3 (processamento de linguagem natural, visão computacional, IoT com MQTT, redes neurais, automação RPA, APIs REST, React e governança de dados) se combinam em uma solução simples para o cidadão e útil para o gestor. O cidadão apenas descreve o problema; o sistema entende, protege os dados, agrupa, prioriza por risco, responde e encaminha. Os sensores antecipam alagamentos sem depender de que alguém faça uma ligação.</p>
+{h2("s41")}
 <ul>
-<li><b>Barreira de entrada:</b> o cidadão precisa escolher o serviço certo numa lista longa, com termos técnicos;</li>
-<li><b>Duplicidade:</b> vários vizinhos relatam o mesmo buraco, e cada relato vira um chamado separado;</li>
-<li><b>Fila sem risco:</b> a ordem é cronológica, e um bueiro entupido antes de uma tempestade espera como uma lixeira quebrada;</li>
-<li><b>Falta de retorno:</b> o munícipe não sabe para onde foi o pedido nem quando será atendido.</li>
-</ul>
-<h2>1.2 Público beneficiado</h2>
-<p><b>Cidadãos</b>, principalmente pedestres, pessoas com deficiência, idosos, pais com carrinhos e moradores de áreas sujeitas a
-alagamento. <b>Gestores e equipes</b> de subprefeituras e secretarias, que passam a receber uma fila priorizada, sem duplicados e com
-evidências. <b>A sociedade</b>, que ganha indicadores públicos de prazo e transparência sobre o uso de dados pessoais.</p>
-<h2>1.3 Objetivo</h2>
-<p>Construir uma prova de conceito em que o cidadão relata um problema <b>em linguagem natural</b> (com foto opcional) e o sistema,
-de forma explicável e respeitando a LGPD: classifica o problema, encontra o órgão responsável, agrupa relatos repetidos, calcula uma
-prioridade baseada em risco, responde ao cidadão com protocolo e prazo e encaminha automaticamente. Sensores IoT em bueiros
-antecipam alagamentos e abrem chamados sozinhos.</p>
-<h2>1.4 Objetivos de Desenvolvimento Sustentável</h2>
-<table><tr><th>ODS</th><th>Meta</th><th>Contribuição do ZelaCidade</th></tr>
-<tr><td><b>11</b> Cidades e comunidades sustentáveis</td><td>11.2, 11.5, 11.7</td><td>Prioriza calçadas e acessibilidade; alerta de alagamento 35–70 min antes do nível crítico (simulação); espaços públicos mais seguros (iluminação, sinalização).</td></tr>
-<tr><td><b>9</b> Indústria, inovação e infraestrutura</td><td>9.1</td><td>Manutenção de infraestrutura orientada por dados e evidências (foto, sensor, relatos agrupados).</td></tr>
-<tr><td><b>16</b> Paz, justiça e instituições eficazes</td><td>16.6, 16.7</td><td>Protocolo e acompanhamento público, trilha de auditoria, prazos (SLA) e decisões da IA explicadas e revisáveis.</td></tr></table>
-
-<h1>2. Desenvolvimento</h1>
-<h2>2.1 Funcionamento e arquitetura</h2>
-{fig("arquitetura.png", "Figura 1 — Arquitetura do ZelaCidade.")}
-<p><b>Fluxo do cidadão:</b> app React → <code>POST /api/solicitacoes</code> → mascaramento de dados pessoais → NLP (categoria,
-urgência) → visão computacional na foto → busca de duplicados até 200 m → previsão de chuva (Open-Meteo) → escore de prioridade
-explicável, SLA e órgão → protocolo e resposta. <b>Fluxo IoT:</b> ESP32 com ultrassônico na tampa do bueiro → MQTT → ponte Python
-com autoencoder e neurônio LIF → em caso de alerta, a API abre uma solicitação automática. <b>Back-office:</b> robô RPA a cada
-15 minutos gera ofícios e e-mails por órgão, escala prazos vencidos e apaga contatos após o prazo de retenção. O gestor usa o
-painel para acompanhar indicadores, mudar status e corrigir a categoria sugerida pela IA.</p>
-
-<h2>2.2 Tecnologias por disciplina e justificativa</h2>
-<table><tr><th>Disciplina</th><th>Aplicação</th><th>Por que essa escolha</th></tr>
-<tr><td>Busca de dados / APIs REST</td><td>API própria FastAPI (Swagger em /docs) e consumo da API Open-Meteo</td><td>Padrão REST integra app, robô, sensores e painel. A chuva prevista muda o risco de um bueiro entupido.</td></tr>
-<tr><td>RPA e BPM</td><td>Robô em Python que opera a API como um atendente; processo modelado (Fig. 2)</td><td>Elimina a etapa manual de triagem e encaminhamento, a mais lenta do fluxo atual.</td></tr>
-<tr><td>Front-end React</td><td>App do cidadão (prévia da IA em tempo real, protocolo, acompanhamento) e painel do gestor (Recharts)</td><td>Componentes reutilizáveis, responsivo (testado em 390 px), uma só base para cidadão e gestor.</td></tr>
-<tr><td>NLP</td><td>Pré-processamento, TF-IDF de palavras e de caracteres, Regressão Logística, léxico de urgência, similaridade de cosseno</td><td>Explicável, rápido, roda offline e não envia dados do cidadão a terceiros. N-gramas de caracteres toleram erros de digitação.</td></tr>
-<tr><td>IA Generativa / redes neurais</td><td>Autoencoder (rede que <i>regera</i> a entrada, mesma família dos VAEs) para anomalias no sensor; geração de resposta em linguagem natural (template, LLM opcional)</td><td>Detecta o "fora do normal" sem precisar de exemplos rotulados de enchente. A resposta por template é auditável.</td></tr>
-<tr><td>Visão computacional</td><td>Qualidade (Laplaciano), CLAHE, filtro bilateral, correção de iluminação, Otsu, morfologia, contornos; Haar Cascade para rostos</td><td>Estima a gravidade do buraco pela foto e protege a privacidade de quem aparece nela.</td></tr>
-<tr><td>IoT / MQTT / Node-RED</td><td>Firmware ESP32 (HC-SR04, DHT22, potenciômetro como pluviômetro), simulador, ponte MQTT, fluxo Node-RED</td><td>MQTT é leve e tolera conexões instáveis, o cenário típico de sensores urbanos.</td></tr>
-<tr><td>Governança de IA e dados</td><td>Mascaramento de PII, pseudonimização, consentimento, retenção, auditoria, revisão humana, página de transparência</td><td>Exigências da LGPD (arts. 6, 9, 18 e 20) e confiança do cidadão.</td></tr>
-<tr><td>Computação neuromórfica</td><td>Neurônio Leaky Integrate-and-Fire em software</td><td>Processamento por eventos: o sensor só "fala" quando há subida sustentada, o que economiza bateria e rede.</td></tr>
-<tr><td>Computação quântica</td><td>Formulação QUBO da alocação de equipes, resolvida classicamente</td><td>Mostra como o problema seria levado a um annealer/QAOA. É exploratória e não interfere nas decisões do sistema.</td></tr></table>
-{fig("processo.png", "Figura 2 — Processo de atendimento TO-BE (BPM). Tabela de atividades em docs/processo_bpmn.md.", "100%").replace('class="img"', 'class="img alto"')}
-
-<h2>2.3 Origem e tratamento dos dados</h2>
-<table><tr><th>Base</th><th>Origem</th><th>Tamanho</th><th>Tratamento</th><th>Limitações e cuidados</th></tr>
-<tr><td>solicitacoes_demo.csv</td><td><b>Sintética</b>: gerador combinatório com 7 categorias inspiradas nos serviços do SP156, ruído de escrita informal (minúsculas, sem acento, abreviações, letras faltando), 10% de relatos com dois problemas e 15% com dados pessoais fictícios</td><td>1.400 relatos (200/categoria)</td><td>Normalização, remoção de stopwords e gírias, TF-IDF; divisão estratificada 80/20</td><td>Vocabulário limitado, o que deixa o teste otimista. Por isso criamos o holdout manual.</td></tr>
-<tr><td>holdout_manual.csv</td><td>Escrito à mão pela equipe, sem usar o gerador</td><td>28 relatos</td><td>Só avaliação</td><td>Amostra pequena (intervalo de confiança largo)</td></tr>
-<tr><td>imagens_demo/</td><td><b>Sintética</b>: textura de asfalto com ruído, pedriscos, gradiente de sol/sombra, faixa pintada (distrator) e 0–3 buracos com borda irregular, com <b>máscara-gabarito</b></td><td>12 imagens</td><td>Redimensionamento, reencode JPEG (remove EXIF), segmentação</td><td>Não substitui fotos reais (reflexo, poça, sombra de carro)</td></tr>
-<tr><td>sensores_demo.csv</td><td><b>Simulada</b>: modelo físico simples (chuva aumenta o nível, drenagem reduz), ruído gaussiano, 2 eventos de chuva forte; BUE-001 com drenagem pior</td><td>6.048 leituras (3 sensores × 7 dias × 5 min)</td><td>Janelas de 1 h normalizadas; treino só em tempo seco e nível de base</td><td>Não representa entupimento progressivo nem falha de sensor</td></tr>
-<tr><td>Open-Meteo</td><td>API pública real de previsão do tempo</td><td>sob demanda</td><td>Soma da chuva prevista em 24 h, cache de 30 min</td><td>Sem internet, usa <i>fallback</i> identificado na resposta</td></tr></table>
-
-<h2>2.4 Códigos principais</h2>
-<h3>NLP — pré-processamento, representação e classificação</h3>
-{code(nlp.preprocessar, "src/backend/nlp.py — preprocessar()")}
-{code(nlp.construir_pipeline, "src/backend/nlp.py — TF-IDF (palavras + caracteres) + Regressão Logística")}
-{code(nlp.calcular_urgencia, "src/backend/nlp.py — urgência por léxico de risco (combinação 1 - Π(1 - p))")}
-<p>A <b>duplicidade</b> combina geografia e texto: relatos abertos da mesma categoria até 200 m são comparados por similaridade de cosseno entre vetores TF-IDF.</p>
-{code(app_mod.buscar_duplicados, "src/backend/app.py — buscar_duplicados()")}
-<h3>Visão computacional</h3>
-{code(visao.segmentar_buracos, "src/backend/visao.py — segmentação de áreas danificadas")}
-{code(visao.anonimizar_rostos, "src/backend/visao.py — desfoque de rostos (LGPD)")}
-<h3>Governança e priorização</h3>
-{code(governanca.mascarar_pii, "src/backend/governanca.py — mascaramento de dados pessoais")}
-{code(priorizacao.calcular_prioridade, "src/backend/priorizacao.py — escore explicável, SLA e órgão")}
-<h3>IoT, autoencoder e neurônio LIF</h3>
-{code(loop_fw, "src/iot/esp32_wokwi/sketch.ino — loop() do ESP32 (C++/Arduino)", 45)}
-{code(anomalia.NeuronioLIF, "src/iot/anomalia.py — neurônio Leaky Integrate-and-Fire")}
-{code(anomalia.DetectorSensor.processar, "src/iot/anomalia.py — autoencoder + LIF + regra de alerta")}
-<h3>Automação (RPA)</h3>
-{code(rpa_bot.executar, "src/backend/rpa_bot.py — rotina do robô", 48)}
-<h3>Fundamentos quânticos (exploratório)</h3>
-{code(quantico_qubo.montar_qubo, "src/backend/quantico_qubo.py — matriz QUBO")}
-
-<h2>2.5 Governança e proteção de dados (LGPD)</h2>
-<table><tr><th>Princípio</th><th>Implementação</th></tr>
-<tr><td>Minimização e finalidade</td><td>O texto público é guardado com CPF, telefone, e-mail e placa substituídos por marcadores. A coordenada é a do problema.</td></tr>
-<tr><td>Consentimento</td><td>Contato só com caixa de consentimento marcada; guardado pseudonimizado (HMAC-SHA256) e cifrado (cifra demonstrativa).</td></tr>
-<tr><td>Retenção</td><td>O contato expira 90 dias após o prazo; o robô RPA apaga e registra o expurgo na auditoria.</td></tr>
-<tr><td>Segurança da imagem</td><td>Reencode JPEG remove EXIF/GPS; rostos desfocados antes de salvar.</td></tr>
-<tr><td>Revisão de decisão automatizada (art. 20)</td><td>O gestor pode reclassificar; a ação fica auditada como <code>RECLASSIFICADA_HUMANO</code> e pode servir para retreino.</td></tr>
-<tr><td>Transparência</td><td>Página "Privacidade" e endpoint <code>/api/transparencia</code>; a API nunca devolve dados de contato.</td></tr>
-<tr><td>Qualidade dos dados</td><td>Validação de tamanho do texto, coordenadas no território nacional, tipo e tamanho do arquivo; controle de nitidez da foto.</td></tr></table>
-
-<h1>3. Resultados obtidos</h1>
-<div class="caixa ok">Todos os resultados abaixo foram <b>executados e medidos pela equipe</b> sobre as bases de demonstração identificadas na seção 2.3.</div>
-<h2>3.1 NLP</h2>
-<div class="duas"><div>
-<table><tr><th>Métrica</th><th>Valor</th></tr>
-<tr><td>Acurácia — teste sintético (n={nlp_m['n_teste']})</td><td>{pct(nlp_m['acuracia_teste'])}</td></tr>
-<tr><td>F1-macro — teste sintético</td><td>{nlp_m['f1_macro_teste']:.3f}</td></tr>
-<tr><td><b>Acurácia — holdout manual (n=28)</b></td><td><b>{pct(nlp_m['acuracia_holdout_manual'])}</b></td></tr>
-<tr><td>F1-macro — holdout manual</td><td>{nlp_m['f1_macro_holdout_manual']:.3f}</td></tr></table>
-</div><div><table><tr><th>Categoria</th><th>F1 (teste)</th></tr>{linhas_f1}</table></div></div>
-<p><b>Erros no holdout manual</b>, que mostram o limite do vocabulário sintético:</p><ul>{erros_hd}</ul>
-{fig("nlp_matriz_confusao.png", "Figura 3 — Matrizes de confusão: teste sintético × holdout escrito à mão.")}
-
-<h2>3.2 Visão computacional</h2>
-<p>IoU médio de <b>{vis_m['iou_medio']:.3f}</b> e acerto de presença de buraco em <b>{int(vis_m['acerto_presenca_buraco'] * 12)}/12</b> imagens. O pior caso
-(asfalto_04, buracos grandes e sobrepostos) teve IoU 0,539: a limiarização de Otsu subestima áreas muito grandes.</p>
-<table><tr><th>Imagem</th><th>Buracos reais</th><th>Regiões detectadas</th><th>Área real %</th><th>Área detectada %</th><th>IoU</th></tr>{linhas_vis}</table>
-{fig("visao_segmentacao.png", "Figura 4 — Original sintético, contorno detectado e gabarito (o último é o pior caso).", "88%")}
-
-<h2>3.3 IoT, autoencoder e neurônio LIF</h2>
-<p>Autoencoder 12→6→3→6→12 treinado com {M['iot_autoencoder']['n_janelas_treino']} janelas de tempo seco; limiar = percentil 99,5 do erro de reconstrução.
-O neurônio LIF foi comparado a um limiar ingênuo (subida &gt; 0,6 cm em 5 min):</p>
-<table><tr><th>Sensor</th><th>Nível máx. (cm)</th><th>Disparos falsos tempo seco — limiar simples</th><th>Disparos falsos tempo seco — LIF</th><th>Spikes LIF na chuva</th><th>Antecedência até 30 cm</th><th>Alertas com nível normal</th></tr>{linhas_iot}</table>
-{fig("iot_lif_autoencoder.png", "Figura 5 — Evento de chuva simulado: nível e alertas, potencial de membrana LIF e spikes, erro do autoencoder (escala log).", "92%")}
-<p><b>Teste ponta a ponta com MQTT real</b> (Mosquitto local + simulador + ponte + API). Trecho do log, em que a ponte abre solicitações automaticamente:</p>
-<pre>{ponte_txt}</pre>
-
-<h2>3.4 Automação RPA</h2>
-<p>Execução do robô sobre o banco de demonstração: {json.loads((ROOT / 'docs/evidencias/rpa_resumo_exemplo.json').read_text())['encaminhadas']} solicitações encaminhadas, 7 ofícios (um por órgão)
-e escalonamento das solicitações com prazo vencido. Início do ofício gerado para Drenagem (a solicitação do sensor aparece em 1º lugar, P1):</p>
-<pre>{oficio_txt}</pre>
-
-<h2>3.5 Telas do protótipo</h2>
-<div class="duas">{fig("01_relatar_previa_ia.png", "Figura 6 — Relato com prévia da IA em tempo real e aviso de dados pessoais.")}
-{fig("02_resultado_protocolo.png", "Figura 7 — Protocolo, prioridade explicada, CPF removido e análise da foto.")}</div>
-<div class="duas">{fig("03_acompanhar.png", "Figura 8 — Acompanhamento com linha do tempo e auditoria.")}
-{fig("06_transparencia_lgpd.png", "Figura 9 — Página de privacidade e trilha de auditoria.")}</div>
-{fig("04_painel_gestor.png", "Figura 10 — Painel do gestor: indicadores, gráficos, mapa, sensores ao vivo e fila (solicitações IoT no topo).", "78%")}
-{fig("07_mobile.png", "Figura 11 — Versão mobile (390 px).", "28%")}
-
-<h2>3.6 Testes automatizados</h2>
-<p>23 testes (pytest) cobrem NLP, LGPD, validação, priorização, duplicados, visão, upload inválido, LIF, autoencoder, IoT → solicitação,
-robô RPA (inclusive SLA vencido), revisão humana, indicadores e QUBO.</p>
-<pre>{pytest_txt}</pre>
-
-<h2>3.7 Como medir o impacto</h2>
-<table><tr><th>Indicador</th><th>Como é medido</th><th>ODS</th><th>Valor no banco demo*</th></tr>
-<tr><td>Tempo médio de resolução</td><td>conclusão − abertura (painel)</td><td>11, 16</td><td>99,6 h</td></tr>
-<tr><td>% concluídas no prazo</td><td>conclusão ≤ prazo do SLA</td><td>16.6</td><td>82,5%</td></tr>
-<tr><td>Retrabalho evitado</td><td>% de relatos agrupados como duplicados</td><td>16.6</td><td>9,2%</td></tr>
-<tr><td>Antecedência de alertas de alagamento</td><td>spike LIF − instante em que atinge 30 cm</td><td>11.5</td><td>35–70 min</td></tr>
-<tr><td>Proteção de dados</td><td>nº de relatos com PII mascarada; contatos expurgados</td><td>16</td><td>20 relatos</td></tr>
-<tr><td>Qualidade da IA</td><td>taxa de reclassificação humana</td><td>16.7</td><td>— (precisa de uso real)</td></tr>
-<tr><td>Acessibilidade</td><td>tempo de resolução de "calçada/acessibilidade" vs. média</td><td>11.2</td><td>— (precisa de uso real)</td></tr></table>
-<p style="font-size:9pt">*Status e datas de conclusão do banco demo foram <b>sorteados</b> (scripts/popular_banco_demo.py) só para demonstrar o cálculo; não são resultados de impacto.
-Num piloto real, a comparação seria antes/depois numa subprefeitura, por 3 meses.</p>
-
-<h1>4. Conclusões</h1>
-<p>O ZelaCidade mostra que técnicas estudadas nas Fases 1 a 3 (NLP, visão computacional, IoT com MQTT, redes neurais, automação
-RPA, APIs REST, React e governança de dados) se combinam numa solução simples para o cidadão e útil para o gestor. O cidadão só
-descreve o problema; o sistema entende, protege os dados, agrupa, prioriza por risco, responde e encaminha. Os sensores antecipam
-alagamentos sem depender de alguém ligar.</p>
-<h2>4.1 Limitações</h2>
-<ul>
-<li>Bases sintéticas: o classificador teve 99,3% no teste sintético, mas 92,9% em relatos escritos à mão (n=28). O desempenho real precisa ser validado com dados abertos do SP156 ou num piloto.</li>
-<li>A segmentação clássica subestima buracos grandes (IoU 0,54) e não foi validada com fotos reais. O próximo passo é uma CNN de segmentação (ex.: U-Net) treinada em bases públicas de buracos.</li>
+<li>As bases são sintéticas: o classificador teve {pct(nlp_m['acuracia_teste'])} no teste sintético e {pct(nlp_m['acuracia_holdout_manual'])} em relatos escritos à mão (n = 28), e o desempenho real precisa ser validado com dados abertos ou em um piloto.</li>
+<li>A segmentação clássica subestima buracos grandes (IoU de 0,54) e não foi validada com fotos reais.</li>
 <li>O firmware do ESP32 foi escrito para o Wokwi e não foi testado em hardware; o fluxo MQTT foi testado com simulador.</li>
-<li>Nos testes automatizados, a integração Open-Meteo usou o <i>fallback</i> offline (sem internet). Na demonstração online a chamada vai para a API real, e a resposta indica a fonte usada.</li>
-<li>A demonstração online (Vercel) usa o banco de demonstração em memória temporária: os dados enviados lá somem quando a instância é reciclada, e não há broker MQTT (o painel mostra leituras simuladas já processadas).</li>
-<li>A cifra do contato é demonstrativa; em produção, usar gerenciador de chaves (KMS/Vault), HTTPS e autenticação do painel do gestor (não implementada).</li>
-<li>O LIF é uma simulação em software, não hardware neuromórfico. O QUBO é resolvido por força bruta clássica; não há vantagem quântica nessa escala.</li>
+<li>Nos testes automatizados, a integração com a Open-Meteo usou o modo offline (sem internet); na demonstração online, a chamada vai para a API real e a resposta indica a fonte usada.</li>
+<li>A demonstração online usa armazenamento temporário: os dados enviados são descartados quando a instância é reciclada, e não há broker MQTT (o painel mostra leituras simuladas já processadas).</li>
+<li>A cifra do contato é demonstrativa; em produção, seriam necessários gerenciador de chaves, HTTPS e autenticação do painel do gestor.</li>
+<li>O LIF é uma simulação em software, e o QUBO é resolvido por força bruta clássica, sem vantagem quântica nessa escala.</li>
 </ul>
-<h2>4.2 Próximos passos</h2>
-<ul><li>Treinar com dados abertos do SP156 e com as reclassificações humanas (aprendizado contínuo);</li>
-<li>Mapa real (Leaflet/OpenStreetMap) e integração com o sistema oficial da prefeitura por API;</li>
-<li>Canal por WhatsApp e acessibilidade por voz (speech-to-text);</li>
-<li>Piloto com 3 sensores reais em pontos históricos de alagamento.</li></ul>
-
-<h1>5. Referências e links</h1>
+{h2("s42")}
 <ul>
-<li>PREFEITURA DE SÃO PAULO. <i>Central SP156 atende cerca de 30 mil solicitações por dia</i>. 30 mar. 2022. https://prefeitura.sp.gov.br/w/noticia/central-sp-156-atende-cerca-de-30-mil-solicitacoes-por-dia</li>
-<li>PREFEITURA DE SÃO PAULO. <i>Prefeitura de São Paulo intensifica ações de zeladoria para melhorar tempo de atendimento aos munícipes</i>. 25 mai. 2021. https://prefeitura.sp.gov.br/w/noticia/prefeitura-de-sao-paulo-intensifica-acoes-de-zeladoria-para-melhorar-tempo-de-atendimento-aos-municipes</li>
-<li>CNN BRASIL. <i>Chuva gera alagamentos em São Paulo e ao menos 14 pontos intransitáveis, diz CGE</i>. https://www.cnnbrasil.com.br/nacional/chuva-gera-alagamentos-em-sao-paulo-e-ao-menos-14-pontos-intransitaveis-diz-cge/</li>
-<li>BRASIL. Lei nº 13.709/2018 — Lei Geral de Proteção de Dados Pessoais (LGPD).</li>
-<li>ONU BRASIL. Objetivos de Desenvolvimento Sustentável 9, 11 e 16. https://brasil.un.org/pt-br/sdgs</li>
-<li>Open-Meteo Weather Forecast API. https://open-meteo.com/en/docs</li>
-<li>Bibliotecas: FastAPI, scikit-learn, OpenCV, paho-mqtt, React, Vite, Recharts, Wokwi, Node-RED.</li>
+<li>Treinar com dados abertos do SP156 e com as reclassificações humanas;</li>
+<li>Integrar um mapa real e o sistema oficial da prefeitura por API;</li>
+<li>Oferecer canal por WhatsApp e acessibilidade por voz;</li>
+<li>Realizar um piloto com três sensores reais em pontos históricos de alagamento.</li>
 </ul>
-<h2>Links da entrega</h2>
-<table><tr><th>Item</th><th>Link</th></tr>
-<tr><td>Vídeo demonstrativo (YouTube, não listado)</td><td><a href="{LINK_VIDEO}">{LINK_VIDEO}</a></td></tr>
-<tr><td>Repositório GitHub privado (compartilhado com <b>fiap-tutoria</b>)</td><td><a href="{LINK_GITHUB}">{LINK_GITHUB}</a></td></tr>
-<tr><td>Demonstração online (Vercel): app, painel e API</td><td><a href="{LINK_VERCEL}">{LINK_VERCEL}</a> · API: <a href="{LINK_VERCEL}/docs">{LINK_VERCEL}/docs</a></td></tr>
-<tr><td>Pasta da entrega no repositório</td><td>2TIAO/GLOBAL-SOLUTION-1/ (instruções de execução no README.md)</td></tr></table>
+
+<h1 id="ref" class="centro">REFERÊNCIAS</h1>
+<div class="refs">
+<p>BRADSKI, G. The OpenCV Library. <b>Dr. Dobb's Journal of Software Tools</b>, [s. l.], v. 25, n. 11, p. 120-125, 2000.</p>
+<p>BRASIL. Lei n.º 13.709, de 14 de agosto de 2018. Lei Geral de Proteção de Dados Pessoais (LGPD). <b>Diário Oficial da União</b>: seção 1, Brasília, DF, p. 59, 15 ago. 2018. Disponível em: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm. Acesso em: {ACESSO}.</p>
+<p>CNN BRASIL. <b>Chuva gera alagamentos em São Paulo e ao menos 14 pontos intransitáveis, diz CGE</b>. São Paulo: CNN Brasil, [s. d.]. Disponível em: https://www.cnnbrasil.com.br/nacional/chuva-gera-alagamentos-em-sao-paulo-e-ao-menos-14-pontos-intransitaveis-diz-cge/. Acesso em: 5 nov. 2026.</p>
+<p>FIAP. <b>FIAP-PORTFOLIO-AI</b>: template de repositório. [S. l.]: GitHub, [s. d.]. Disponível em: https://github.com/fiap-tutoria/FIAP-PORTFOLIO-AI. Acesso em: 5 nov. 2026.</p>
+<p>NAÇÕES UNIDAS BRASIL. <b>Objetivos de Desenvolvimento Sustentável</b>. Brasília, DF: ONU Brasil, [s. d.]. Disponível em: https://brasil.un.org/pt-br/sdgs. Acesso em: {ACESSO}.</p>
+<p>OPEN-METEO. <b>Weather Forecast API</b>. [S. l.]: Open-Meteo, [s. d.]. Disponível em: https://open-meteo.com/en/docs. Acesso em: 5 nov. 2026.</p>
+<p>PEDREGOSA, F. et al. Scikit-learn: machine learning in Python. <b>Journal of Machine Learning Research</b>, [s. l.], v. 12, p. 2825-2830, 2011.</p>
+<p>PREFEITURA DE SÃO PAULO. <b>Central SP156 atende cerca de 30 mil solicitações por dia</b>. São Paulo, 30 mar. 2022. Disponível em: https://prefeitura.sp.gov.br/w/noticia/central-sp-156-atende-cerca-de-30-mil-solicitacoes-por-dia. Acesso em: 5 nov. 2026.</p>
+<p>PREFEITURA DE SÃO PAULO. <b>Prefeitura de São Paulo intensifica ações de zeladoria para melhorar tempo de atendimento aos munícipes</b>. São Paulo, 25 maio 2021. Disponível em: https://prefeitura.sp.gov.br/w/noticia/prefeitura-de-sao-paulo-intensifica-acoes-de-zeladoria-para-melhorar-tempo-de-atendimento-aos-municipes. Acesso em: 5 nov. 2026.</p>
+</div>
+
+<h1 id="apA" class="centro">APÊNDICE A – LINKS DA ENTREGA</h1>
+{tabela("Quadro", "Links para a correção", ["Item", "Endereço"], [
+    ["Vídeo demonstrativo (YouTube, não listado)", f'<a href="{LINK_VIDEO}">{LINK_VIDEO}</a>'],
+    ["Repositório GitHub privado, compartilhado com a conta fiap-tutoria", f'<a href="{LINK_GITHUB}">{LINK_GITHUB}</a>'],
+    ["Pasta da entrega no repositório (com instruções de execução no README.md)", "2TIAO/GLOBAL-SOLUTION-1/"],
+    ["Demonstração online (Vercel): app do cidadão, painel e privacidade", f'<a href="{LINK_VERCEL}">{LINK_VERCEL}</a>'],
+    ["Documentação interativa da API", f'<a href="{LINK_VERCEL}/docs">{LINK_VERCEL}/docs</a>']])}
 </body></html>"""
 
-out_html = ROOT / "docs" / "entrega.html"
-out_html.write_text(HTML, encoding="utf-8")
-pdf = ROOT / "docs" / "GS_2026-2_ZelaCidade.pdf"
-with sync_playwright() as p:
-    b = p.chromium.launch()
-    pg = b.new_page()
-    pg.goto(out_html.as_uri())
-    pg.wait_for_timeout(500)
-    pg.pdf(path=str(pdf), format="A4", print_background=True,
-           display_header_footer=True, header_template="<div></div>",
-           footer_template='<div style="font-size:8px;width:100%;text-align:center;color:#888">ZelaCidade — GS 2026.2 · <span class="pageNumber"></span>/<span class="totalPages"></span></div>',
-           margin={"top": "18mm", "bottom": "16mm", "left": "16mm", "right": "16mm"})
-    b.close()
-out_html.unlink()
-print("PDF gerado:", pdf)
+
+def render(html_str: str) -> bytes:
+    tmp = ROOT / "docs" / "_entrega_abnt.html"
+    tmp.write_text(html_str, encoding="utf-8")
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page()
+        pg.goto(tmp.as_uri())
+        pg.wait_for_timeout(400)
+        pdf = pg.pdf(format="A4", print_background=True, prefer_css_page_size=True)
+        b.close()
+    tmp.unlink()
+    return pdf
+
+
+def paginas_das_secoes(pdf: bytes) -> dict:
+    r = PdfReader(io.BytesIO(pdf))
+    textos = [(pg.extract_text() or "") for pg in r.pages]
+    inicio = next(i for i, t in enumerate(textos) if t.strip().startswith("SUMÁRIO")) + 1
+    res = {}
+    for _, titulo, sid in SUMARIO:
+        for i in range(inicio, len(textos)):
+            linhas = [re.sub(r"\s+", " ", l).strip() for l in textos[i].splitlines()]
+            if titulo in linhas:
+                res[sid] = i  # índice físico 0-based = número ABNT (capa não é contada)
+                inicio = i
+                break
+    return res
+
+
+def numerar(pdf: bytes, a_partir: int) -> bytes:
+    r = PdfReader(io.BytesIO(pdf))
+    w = PdfWriter()
+    for i, page in enumerate(r.pages):
+        if i >= a_partir:
+            larg, alt = float(page.mediabox.width), float(page.mediabox.height)
+            buf = io.BytesIO()
+            c = canvas.Canvas(buf, pagesize=(larg, alt))
+            c.setFont("Helvetica", 10)
+            c.drawRightString(larg - 2 * cm, alt - 2 * cm, str(i))
+            c.save()
+            buf.seek(0)
+            page.merge_page(PdfReader(buf).pages[0])
+        w.add_page(page)
+    w.add_metadata({"/Title": "ZelaCidade: triagem inteligente de problemas urbanos",
+                    "/Author": "; ".join(n for n, _ in INTEGRANTES), "/Subject": "FIAP Global Solution 2026.2 – CitizenTech"})
+    out = io.BytesIO()
+    w.write(out)
+    return out.getvalue()
+
+
+if __name__ == "__main__":
+    pdf1 = render(montar_html({}))
+    pags = paginas_das_secoes(pdf1)
+    pdf2 = render(montar_html(pags))
+    pags2 = paginas_das_secoes(pdf2)
+    if pags2 != pags:  # estabiliza se o sumário mudou a paginação
+        pdf2 = render(montar_html(pags2))
+        pags = pags2
+    final = numerar(pdf2, pags["s1"])
+    destino = ROOT / "docs" / "GS_2026-2_ZelaCidade.pdf"
+    destino.write_bytes(final)
+    print("PDF ABNT gerado:", destino, "| páginas:", len(PdfReader(io.BytesIO(final)).pages), "| seções:", pags)

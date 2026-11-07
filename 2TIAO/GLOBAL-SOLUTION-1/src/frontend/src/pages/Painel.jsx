@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer,
+  Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer,
   Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
 import { api, CATEGORIAS, STATUS, fmtData } from '../api.js'
+import { Prio } from './Relatar.jsx'
 
-const COR_PRIO = { P1: '#c62828', P2: '#ef6c00', P3: '#f9a825', P4: '#2e7d32' }
-const COR_SENSOR = ['#1565c0', '#6a1b9a', '#00838f']
+// Cores lidas dos tokens do :root (uma única fonte de verdade)
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+const T = () => ({
+  accent: css('--accent'), ink: css('--ink'), g1: css('--gray-1'), g2: css('--gray-2'), line: css('--line'),
+  sunk: css('--surface-sunk'), P1: css('--p1'), P2: css('--p2'), P3: css('--p3'), P4: css('--p4'),
+})
+const SENSOR_TOK = ['--accent', '--ink', '--gray-2']
+const eixo = t => ({ tick: { fontSize: 12, fill: t.g2 }, axisLine: { stroke: t.line }, tickLine: false })
+const tooltip = { contentStyle: { borderRadius: 12, border: 'none', boxShadow: '0 8px 24px rgba(16,18,29,.10)', fontSize: 14 }, cursor: { fill: 'rgba(22,24,29,.03)' } }
 
-function Kpi({ titulo, valor, sufixo = '', destaque }) {
+function Kpi({ titulo, valor, sufixo, alerta }) {
   return (
-    <div className={`kpi ${destaque || ''}`}>
-      <span>{titulo}</span>
-      <strong>{valor ?? '—'}{valor != null && sufixo}</strong>
+    <div className={`kpi ${alerta ? 'alerta' : ''}`}>
+      <span className="label">{titulo}</span>
+      <strong>{valor ?? '—'}{valor != null && sufixo && <small>{sufixo}</small>}</strong>
     </div>
   )
 }
@@ -22,6 +30,7 @@ export default function Painel() {
   const [lista, setLista] = useState([])
   const [sensores, setSensores] = useState([])
   const [filtro, setFiltro] = useState('abertas')
+  const t = T()
 
   const carregar = useCallback(async () => {
     const [i, l, s] = await Promise.all([api.indicadores(), api.listar(), api.sensores()])
@@ -30,20 +39,18 @@ export default function Painel() {
 
   useEffect(() => {
     carregar()
-    const t = setInterval(carregar, 2000) // atualização "ao vivo" dos sensores
-    return () => clearInterval(t)
+    const id = setInterval(carregar, 2000) // atualização "ao vivo" dos sensores
+    return () => clearInterval(id)
   }, [carregar])
 
   const mudar = async (p, body) => { await api.atualizar(p, { ator: 'gestor', ...body }); carregar() }
 
-  if (!ind) return <p className="cartao">Carregando painel…</p>
+  if (!ind) return <div className="kpis">{[0, 1, 2, 3].map(i => <div key={i} className="esqueleto" />)}</div>
 
   const dadosCat = Object.entries(ind.por_categoria).map(([nome, qtd]) => ({ nome, qtd }))
-  const dadosPrio = Object.entries(ind.por_prioridade).map(([nome, qtd]) => ({ nome, qtd }))
+  const dadosPrio = Object.entries(ind.por_prioridade).map(([nome, qtd]) => ({ nome: nome.slice(0, 2), qtd }))
   const pontos = lista.filter(s => s.status !== 'CONCLUIDA')
   const visiveis = lista.filter(s => filtro === 'todas' || (filtro === 'abertas' ? s.status !== 'CONCLUIDA' : s.origem === 'sensor_iot')).slice(0, 15)
-
-  // série de sensores alinhada por índice
   const serie = []
   sensores.forEach(sen => sen.serie.forEach((l, i) => {
     serie[i] = serie[i] || { t: l.ts.slice(11, 16) }
@@ -51,94 +58,102 @@ export default function Painel() {
   }))
 
   return (
-    <div className="painel">
-      <div className="kpis">
-        <Kpi titulo="Solicitações" valor={ind.total} />
-        <Kpi titulo="Abertas" valor={ind.abertas} />
-        <Kpi titulo="Atrasadas (SLA)" valor={ind.atrasadas} destaque={ind.atrasadas ? 'alerta' : ''} />
-        <Kpi titulo="Concluídas no prazo" valor={ind.pct_concluidas_no_prazo} sufixo="%" />
-        <Kpi titulo="Tempo médio de resolução" valor={ind.tempo_medio_resolucao_h} sufixo=" h" />
-        <Kpi titulo="Relatos agrupados (duplicados)" valor={ind.relatos_agrupados_pct} sufixo="%" />
-        <Kpi titulo="Alertas de sensores" valor={ind.alertas_iot} destaque={ind.alertas_iot ? 'alerta' : ''} />
-        <Kpi titulo="Textos com dados pessoais ocultados" valor={ind.pii_mascarada} />
+    <div>
+      <div className="painel-head reveal">
+        <div>
+          <p className="label">Painel do gestor</p>
+          <h1 className="display" style={{ marginTop: 'var(--space-2)' }}>A cidade, <em>em tempo real.</em></h1>
+        </div>
+        <span className="ao-vivo"><span className="dot" /> Ao vivo · atualiza a cada 2 s</span>
       </div>
 
-      <div className="grade2">
-        <section className="cartao">
-          <h3>Solicitações por tipo</h3>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={dadosCat} layout="vertical" margin={{ left: 40 }}>
-              <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-              <XAxis type="number" allowDecimals={false} />
-              <YAxis type="category" dataKey="nome" width={150} tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Bar dataKey="qtd" name="Solicitações" fill="#0b5cab" radius={[0, 4, 4, 0]} />
+      <div className="kpis reveal reveal-1">
+        <Kpi titulo="Solicitações" valor={ind.total} />
+        <Kpi titulo="Abertas" valor={ind.abertas} />
+        <Kpi titulo="Atrasadas (SLA)" valor={ind.atrasadas} alerta={ind.atrasadas > 0} />
+        <Kpi titulo="Concluídas no prazo" valor={ind.pct_concluidas_no_prazo} sufixo="%" />
+        <Kpi titulo="Tempo médio de resolução" valor={ind.tempo_medio_resolucao_h} sufixo="h" />
+        <Kpi titulo="Relatos agrupados" valor={ind.relatos_agrupados_pct} sufixo="%" />
+        <Kpi titulo="Alertas de sensores" valor={ind.alertas_iot} alerta={ind.alertas_iot > 0} />
+        <Kpi titulo="Dados pessoais ocultados" valor={ind.pii_mascarada} />
+      </div>
+
+      <div className="paineis reveal reveal-2">
+        <section className="card">
+          <div className="card-head"><p className="label">Solicitações por tipo</p></div>
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={dadosCat} layout="vertical" margin={{ left: 8, right: 16 }}>
+              <CartesianGrid stroke={t.line} horizontal={false} />
+              <XAxis type="number" allowDecimals={false} {...eixo(t)} />
+              <YAxis type="category" dataKey="nome" width={168} {...eixo(t)} tick={{ fontSize: 12, fill: t.g1 }} />
+              <Tooltip {...tooltip} />
+              <Bar dataKey="qtd" name="Solicitações" fill={t.accent} radius={[0, 8, 8, 0]} barSize={16} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </section>
-        <section className="cartao">
-          <h3>Por prioridade</h3>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={dadosPrio}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="nome" tick={{ fontSize: 12 }} />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Bar dataKey="qtd" name="Solicitações" radius={[4, 4, 0, 0]}>
-                {dadosPrio.map(d => <Cell key={d.nome} fill={COR_PRIO[d.nome.slice(0, 2)]} />)}
+        <section className="card">
+          <div className="card-head"><p className="label">Por prioridade</p></div>
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={dadosPrio} margin={{ right: 8 }}>
+              <CartesianGrid stroke={t.line} vertical={false} />
+              <XAxis dataKey="nome" {...eixo(t)} />
+              <YAxis allowDecimals={false} {...eixo(t)} />
+              <Tooltip {...tooltip} />
+              <Bar dataKey="qtd" name="Solicitações" radius={[8, 8, 0, 0]} barSize={48} isAnimationActive={false}>
+                {dadosPrio.map(d => <Cell key={d.nome} fill={t[d.nome]} />)}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </section>
       </div>
 
-      <div className="grade2">
-        <section className="cartao">
-          <h3>Mapa de ocorrências abertas</h3>
-          <p className="sutil mini">Cada ponto é uma solicitação (cor = prioridade). Coordenadas de demonstração.</p>
+      <div className="paineis reveal reveal-3">
+        <section className="card">
+          <div className="card-head"><p className="label">Mapa de ocorrências abertas</p><span className="subtle">coordenadas de demonstração</span></div>
           <ResponsiveContainer width="100%" height={280}>
-            <ScatterChart margin={{ top: 10, right: 10, bottom: 10, left: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis type="number" dataKey="lng" name="Longitude" domain={['auto', 'auto']} tick={{ fontSize: 10 }} tickFormatter={v => v.toFixed(2)} />
-              <YAxis type="number" dataKey="lat" name="Latitude" domain={['auto', 'auto']} tick={{ fontSize: 10 }} tickFormatter={v => v.toFixed(2)} />
-              <ZAxis range={[40, 40]} />
-              <Tooltip cursor={{ strokeDasharray: '3 3' }} formatter={v => Number(v).toFixed(4)} />
+            <ScatterChart margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke={t.line} />
+              <XAxis type="number" dataKey="lng" name="Longitude" domain={['auto', 'auto']} {...eixo(t)} tickFormatter={v => v.toFixed(2)} />
+              <YAxis type="number" dataKey="lat" name="Latitude" domain={['auto', 'auto']} {...eixo(t)} tickFormatter={v => v.toFixed(2)} />
+              <ZAxis range={[48, 48]} />
+              <Tooltip {...tooltip} formatter={v => Number(v).toFixed(4)} />
               {['P1', 'P2', 'P3', 'P4'].map(p => (
-                <Scatter key={p} name={p} data={pontos.filter(s => s.prioridade_nivel.startsWith(p))} fill={COR_PRIO[p]} />
+                <Scatter key={p} name={p} data={pontos.filter(s => s.prioridade_nivel.startsWith(p))} fill={t[p]} fillOpacity={0.85} isAnimationActive={false} />
               ))}
-              <Legend />
             </ScatterChart>
           </ResponsiveContainer>
+          <div className="legenda">{['P1', 'P2', 'P3', 'P4'].map(p => <span key={p}><span className="dot" style={{ color: t[p] }} />{p}</span>)}</div>
         </section>
-        <section className="cartao">
-          <h3>Sensores de bueiro (IoT · MQTT)</h3>
-          <p className="sutil mini">Nível de água em cm, atualizado a cada 2 s. Linha vermelha = nível crítico. Dados simulados.</p>
-          {sensores.length === 0 ? <p className="sutil">Nenhuma leitura ainda — rode o simulador e a ponte MQTT.</p> : (
-            <ResponsiveContainer width="100%" height={280}>
-              <LineChart data={serie}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="t" tick={{ fontSize: 10 }} minTickGap={20} />
-                <YAxis domain={[0, 'dataMax + 5']} />
-                <Tooltip />
-                <Legend />
-                <ReferenceLine y={30} stroke="#c62828" strokeDasharray="4 4" />
-                {sensores.map((s, i) => <Line key={s.sensor_id} dataKey={s.sensor_id} stroke={COR_SENSOR[i % 3]} dot={false} strokeWidth={2} />)}
-              </LineChart>
-            </ResponsiveContainer>
+        <section className="card">
+          <div className="card-head"><p className="label">Sensores de bueiro · IoT / MQTT</p><span className="subtle">nível em cm · simulado</span></div>
+          {sensores.length === 0 ? <div className="card-flat vazio">Nenhuma leitura ainda. Rode o simulador e a ponte MQTT.</div> : (
+            <>
+              <ResponsiveContainer width="100%" height={280}>
+                <LineChart data={serie} margin={{ right: 8 }}>
+                  <CartesianGrid stroke={t.line} vertical={false} />
+                  <XAxis dataKey="t" {...eixo(t)} minTickGap={24} />
+                  <YAxis domain={[0, 'dataMax + 5']} {...eixo(t)} />
+                  <Tooltip {...tooltip} />
+                  <ReferenceLine y={30} stroke={t.P1} strokeDasharray="4 4" label={{ value: 'crítico 30 cm', position: 'insideTopRight', fill: t.P1, fontSize: 12 }} />
+                  {sensores.map((s, i) => <Line key={s.sensor_id} dataKey={s.sensor_id} stroke={css(SENSOR_TOK[i % 3])} dot={false} strokeWidth={2} isAnimationActive={false} />)}
+                </LineChart>
+              </ResponsiveContainer>
+              <div className="legenda">{sensores.map((s, i) => <span key={s.sensor_id}><span className="dot" style={{ color: css(SENSOR_TOK[i % 3]) }} />{s.sensor_id} · {s.bairro}</span>)}</div>
+            </>
           )}
         </section>
       </div>
 
-      <section className="cartao">
-        <div className="linha entre">
-          <h3>Fila de atendimento (ordenada por prioridade)</h3>
-          <select value={filtro} onChange={e => setFiltro(e.target.value)} aria-label="Filtro">
+      <section className="card reveal reveal-4">
+        <div className="card-head">
+          <p className="label">Fila de atendimento · por prioridade</p>
+          <select className="select filtro linha-filtro" value={filtro} onChange={e => setFiltro(e.target.value)} aria-label="Filtro da fila">
             <option value="abertas">Abertas</option>
             <option value="iot">Geradas por sensores</option>
             <option value="todas">Todas</option>
           </select>
         </div>
-        <div className="tabela-rolagem">
+        <div className="tabela-wrap">
           <table>
             <thead>
               <tr><th>Protocolo</th><th>Prioridade</th><th>Tipo (IA)</th><th>Bairro</th><th>Relato</th><th>Prazo</th><th>Status</th></tr>
@@ -146,10 +161,10 @@ export default function Painel() {
             <tbody>
               {visiveis.map(s => (
                 <tr key={s.protocolo}>
-                  <td className="mono">{s.protocolo}{s.origem === 'sensor_iot' && <span className="tag-iot">IoT</span>}</td>
-                  <td><span className={`selo ${s.prioridade_nivel.slice(0, 2)}`}>{s.prioridade_nivel.slice(0, 2)}</span> {s.prioridade_escore}</td>
+                  <td className="mono">{s.protocolo}{s.origem === 'sensor_iot' && <><br /><span className="prio tag-iot" style={{ marginTop: 8 }}>IoT</span></>}</td>
+                  <td><Prio nivel={s.prioridade_nivel} curto /> <span className="muted">{s.prioridade_escore}</span></td>
                   <td>
-                    <select value={s.categoria} onChange={e => mudar(s.protocolo, { status: s.status, categoria: e.target.value })} aria-label="Revisar categoria">
+                    <select className="select" value={s.categoria} onChange={e => mudar(s.protocolo, { status: s.status, categoria: e.target.value })} aria-label="Revisar categoria">
                       {Object.entries(CATEGORIAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                     </select>
                   </td>
@@ -157,7 +172,7 @@ export default function Painel() {
                   <td className="relato">{s.texto_publico}</td>
                   <td className={new Date(s.prazo) < new Date() && s.status !== 'CONCLUIDA' ? 'atrasado' : ''}>{fmtData(s.prazo)}</td>
                   <td>
-                    <select value={s.status} onChange={e => mudar(s.protocolo, { status: e.target.value })} aria-label="Status">
+                    <select className="select" value={s.status} onChange={e => mudar(s.protocolo, { status: e.target.value })} aria-label="Status">
                       {STATUS.map(x => <option key={x}>{x}</option>)}
                     </select>
                   </td>
