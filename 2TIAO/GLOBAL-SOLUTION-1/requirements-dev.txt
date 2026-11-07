@@ -1,0 +1,7 @@
+# Ambiente local completo: API + IoT + testes + scripts de dados/figuras
+-r requirements.txt
+uvicorn>=0.29
+pandas>=2.2
+paho-mqtt>=2.0
+matplotlib>=3.8
+pytest>=8.0

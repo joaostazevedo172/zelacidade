@@ -38,3 +38,25 @@ for i, r in enumerate(df.itertuples()):
             con.execute("UPDATE solicitacoes SET status=? WHERE protocolo=?",
                         (random.choice(["ENCAMINHADA", "EM_EXECUCAO"]), out["protocolo"]))
 print("banco de demonstração criado:", db.DB_PATH)
+
+# ---------------------------------------------------------------------------
+# Leituras de sensores (SIMULADAS) do evento de chuva de 03/10, passando pelo
+# mesmo detector da ponte MQTT (autoencoder + LIF). Assim o painel da versão
+# online (Vercel, sem broker MQTT) também mostra sensores e alertas.
+import shutil  # noqa: E402
+
+from src.backend.app import LeituraIn, receber_leitura  # noqa: E402
+from src.iot.anomalia import DetectorSensor  # noqa: E402
+
+sens = pd.read_csv(ROOT / "data" / "sensores_demo.csv")
+for sid, g in sens.groupby("sensor_id"):
+    det = DetectorSensor()
+    for n in g[g.timestamp < "2026-10-03T15:00"]["nivel_cm"].tail(12):
+        det.processar(n)
+    for r in g[(g.timestamp >= "2026-10-03T15:00") & (g.timestamp < "2026-10-03T21:00")].itertuples():
+        out = det.processar(float(r.nivel_cm))
+        receber_leitura(LeituraIn(sensor_id=sid, timestamp=r.timestamp, nivel_cm=r.nivel_cm, chuva_mm_h=r.chuva_mm_h,
+                                  temperatura_c=r.temperatura_c, lat=r.lat, lng=r.lng, bairro=r.bairro,
+                                  anomalia_score=out["anomalia_score"], spike=out["spike"], alerta=out["alerta"]))
+shutil.copy(db.DB_PATH, ROOT / "data" / "zelacidade_demo.db")
+print("cópia para a demonstração online: data/zelacidade_demo.db")

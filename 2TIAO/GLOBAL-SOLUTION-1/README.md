@@ -108,7 +108,7 @@ Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e fig
 - A segmentação de buracos é clássica (sem rede treinada) e depende do contraste. Ela subestima áreas grandes (IoU 0,54) e não foi validada com fotos reais.
 - O firmware ESP32 foi escrito para o Wokwi e **não foi compilado em hardware**. A cadeia MQTT foi testada com o simulador Python + Mosquitto.
 - O fluxo Node-RED é fornecido, mas foi testado apenas como importação; o painel principal é o React.
-- A integração com a Open-Meteo usou o *fallback* offline no ambiente de teste (sem internet). **[Equipe: testar online antes da entrega.]**
+- Nos testes automatizados, a integração com a Open-Meteo usou o *fallback* offline (ambiente sem internet). Na demonstração online a chamada vai para a API real, e a resposta indica a fonte usada (`open-meteo` ou `fallback-offline`).
 - A cifra do contato é demonstrativa (em produção: KMS/Vault). O modo LLM da resposta é opcional e não foi testado.
 - O QUBO é exploratório e resolvido por força bruta clássica. Não há vantagem quântica nessa escala.
 
@@ -116,6 +116,7 @@ Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e fig
 
 * **`data/`** bases de demonstração: `solicitacoes_demo.csv` (1.400 relatos), `holdout_manual.csv` (28), `imagens_demo/` (12 imagens + gabaritos), `sensores_demo.csv` (6.048 leituras).
 * **`docs/`** documentação, diagramas (`diagramas/`), capturas e figuras (`img/`), evidências de testes (`evidencias/`), `metricas.json`, roteiro do vídeo e PDF da entrega.
+* **`index.py`, `public/`, `.vercelignore`** entrada da API na Vercel e front-end React compilado para a demonstração online.
 * **`scripts/`** geração de dados, população do banco, avaliação dos modelos e capturas de tela.
 * **`src/backend/`** API FastAPI e módulos de IA (NLP, visão, governança, priorização, RPA, QUBO).
 * **`src/iot/`** firmware ESP32 (Wokwi), simulador e ponte MQTT, detector de anomalias e fluxo Node-RED.
@@ -125,8 +126,12 @@ Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e fig
 ## 📎 Links e Observações
 
 ### 🔗 Links do Projeto
-* **[Vídeo demonstrativo (YouTube, não listado)]([LINK DO VÍDEO])** — demonstração de até 5 minutos.
-* **[Repositório GitHub (privado, compartilhado com fiap-tutoria)]([LINK DO REPOSITÓRIO])**
+* **[Vídeo demonstrativo (YouTube, não listado)](https://www.youtube.com/watch?v=tYKoKnDe_Nc)**: demonstração de 4:05 com "QUERO CONCORRER".
+* **[Repositório GitHub (privado, compartilhado com fiap-tutoria)](https://github.com/joaostazevedo172/zelacidade)**: código, dados de demonstração e documentação.
+* **[Demonstração online (Vercel)](https://zelacidade.vercel.app)**: app do cidadão, acompanhamento, painel do gestor e página de privacidade, com o banco de demonstração.
+  * A API está em [https://zelacidade.vercel.app/docs](https://zelacidade.vercel.app/docs) (Swagger).
+  * Online não há broker MQTT, então o painel mostra leituras de sensores já processadas (simuladas).
+  * Os dados enviados online são temporários e voltam ao estado de demonstração quando a instância é reciclada.
 
 ### 🧠 Decisões Técnicas
 > **FastAPI + SQLite:** API leve, com documentação automática (/docs) e banco de arquivo único, fácil de rodar na correção.
@@ -147,9 +152,9 @@ Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e fig
 # 1) Backend
 cd 2TIAO/GLOBAL-SOLUTION-1
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt          # API + IoT + testes (requirements.txt = só a API)
 python scripts/gerar_dados_demo.py        # gera as bases de demonstração
-python scripts/popular_banco_demo.py      # cria data/zelacidade.db com 180 solicitações demo
+python scripts/popular_banco_demo.py      # cria data/zelacidade.db (180 solicitações + sensores demo)
 uvicorn src.backend.app:app --port 8000   # API em http://localhost:8000/docs
 
 # 2) Frontend (outro terminal)
@@ -173,6 +178,12 @@ python -m src.backend.quantico_qubo
 `diagram.json` e adicione as bibliotecas de `libraries.txt`. O firmware publica no broker público
 `broker.hivemq.com`; rode a ponte com `--broker broker.hivemq.com`.
 **Node-RED:** instale `node-red-dashboard` e importe `src/iot/node_red/flows.json`.
+
+---
+
+## 🙏 Agradecimentos
+
+Agradecemos ao nosso tutor, **Leonardo Ruiz Orabona**, e ao coordenador, **André Godoi Chiovato**, pela orientação e pelo apoio ao longo do curso e desta Global Solution.
 
 ---
 

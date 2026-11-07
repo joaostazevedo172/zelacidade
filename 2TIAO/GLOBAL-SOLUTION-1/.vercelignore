@@ -1,0 +1,14 @@
+docs/
+notebooks/
+tests/
+scripts/
+src/frontend/
+src/iot/esp32_wokwi/
+src/iot/node_red/
+data/imagens_demo/
+data/solicitacoes_demo.csv
+data/sensores_demo.csv
+data/holdout_manual.csv
+data/uploads/
+data/rpa_saida/
+data/zelacidade.db

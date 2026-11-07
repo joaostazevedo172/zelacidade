@@ -19,11 +19,8 @@ from pathlib import Path
 
 import joblib
 import numpy as np
-import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, classification_report, f1_score
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import FeatureUnion, Pipeline
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,6 +85,11 @@ def construir_pipeline() -> Pipeline:
 
 
 def treinar(csv_treino: Path, csv_holdout: Path | None = None, salvar: bool = True) -> dict:
+    # imports só do treino: a API em produção (Vercel) não precisa de pandas
+    import pandas as pd
+    from sklearn.metrics import accuracy_score, classification_report, f1_score
+    from sklearn.model_selection import train_test_split
+
     df = pd.read_csv(csv_treino)
     X = df["texto"].map(preprocessar)
     y = df["categoria"]

@@ -27,8 +27,9 @@ INTEGRANTES = [
 ]
 TUTOR = "Leonardo Ruiz Orabona"
 COORDENADOR = "André Godoi Chiovato"
-LINK_VIDEO = "[LINK DO VÍDEO NO YOUTUBE — NÃO LISTADO]"
-LINK_GITHUB = "[LINK DO REPOSITÓRIO GITHUB PRIVADO]"
+LINK_VIDEO = "https://www.youtube.com/watch?v=tYKoKnDe_Nc"
+LINK_GITHUB = "https://github.com/joaostazevedo172/zelacidade"
+LINK_VERCEL = "https://zelacidade.vercel.app"
 # ---------------------------------------------------------------------------
 
 M = json.loads((ROOT / "docs" / "metricas.json").read_text(encoding="utf-8"))
@@ -77,6 +78,7 @@ h1 {{ font-size: 18pt; color: #083f76; border-bottom: 2px solid #083f76; padding
 h2 {{ font-size: 13pt; color: #0b5cab; margin: 18px 0 6px; page-break-after: avoid; }}
 h3 {{ font-size: 11pt; margin: 12px 0 4px; page-break-after: avoid; }}
 p {{ margin: 5px 0; text-align: justify; }}
+a {{ color: #0b5cab; }}
 table {{ border-collapse: collapse; width: 100%; font-size: 9pt; margin: 8px 0; page-break-inside: avoid; }}
 th, td {{ border: 1px solid #cfd8e3; padding: 4px 6px; text-align: left; vertical-align: top; }}
 th {{ background: #eaf2fc; }}
@@ -114,8 +116,9 @@ pre {{ font-family: 'DejaVu Sans Mono',Consolas,monospace; font-size: 7.6pt; lin
     <p><b>Tutor:</b> {TUTOR} · <b>Coordenador:</b> {COORDENADOR}</p>
   </div>
   <div>
-    <p><b>Vídeo demonstrativo:</b> {LINK_VIDEO}</p>
-    <p><b>Repositório GitHub (privado, compartilhado com fiap-tutoria):</b> {LINK_GITHUB}</p>
+    <p><b>Vídeo demonstrativo:</b> <a href="{LINK_VIDEO}">{LINK_VIDEO}</a></p>
+    <p><b>Repositório GitHub (privado, compartilhado com fiap-tutoria):</b> <a href="{LINK_GITHUB}">{LINK_GITHUB}</a></p>
+    <p><b>Demonstração online:</b> <a href="{LINK_VERCEL}">{LINK_VERCEL}</a></p>
     <p style="color:#5b6776">São Paulo, novembro de 2026</p>
   </div>
 </section>
@@ -293,7 +296,8 @@ alagamentos sem depender de alguém ligar.</p>
 <li>Bases sintéticas: o classificador teve 99,3% no teste sintético, mas 92,9% em relatos escritos à mão (n=28). O desempenho real precisa ser validado com dados abertos do SP156 ou num piloto.</li>
 <li>A segmentação clássica subestima buracos grandes (IoU 0,54) e não foi validada com fotos reais. O próximo passo é uma CNN de segmentação (ex.: U-Net) treinada em bases públicas de buracos.</li>
 <li>O firmware do ESP32 foi escrito para o Wokwi e não foi testado em hardware; o fluxo MQTT foi testado com simulador.</li>
-<li>A integração Open-Meteo usou o <i>fallback</i> offline no ambiente de testes.</li>
+<li>Nos testes automatizados, a integração Open-Meteo usou o <i>fallback</i> offline (sem internet). Na demonstração online a chamada vai para a API real, e a resposta indica a fonte usada.</li>
+<li>A demonstração online (Vercel) usa o banco de demonstração em memória temporária: os dados enviados lá somem quando a instância é reciclada, e não há broker MQTT (o painel mostra leituras simuladas já processadas).</li>
 <li>A cifra do contato é demonstrativa; em produção, usar gerenciador de chaves (KMS/Vault), HTTPS e autenticação do painel do gestor (não implementada).</li>
 <li>O LIF é uma simulação em software, não hardware neuromórfico. O QUBO é resolvido por força bruta clássica; não há vantagem quântica nessa escala.</li>
 </ul>
@@ -315,8 +319,9 @@ alagamentos sem depender de alguém ligar.</p>
 </ul>
 <h2>Links da entrega</h2>
 <table><tr><th>Item</th><th>Link</th></tr>
-<tr><td>Vídeo demonstrativo (YouTube, não listado)</td><td>{LINK_VIDEO}</td></tr>
-<tr><td>Repositório GitHub privado (compartilhado com <b>fiap-tutoria</b>)</td><td>{LINK_GITHUB}</td></tr>
+<tr><td>Vídeo demonstrativo (YouTube, não listado)</td><td><a href="{LINK_VIDEO}">{LINK_VIDEO}</a></td></tr>
+<tr><td>Repositório GitHub privado (compartilhado com <b>fiap-tutoria</b>)</td><td><a href="{LINK_GITHUB}">{LINK_GITHUB}</a></td></tr>
+<tr><td>Demonstração online (Vercel): app, painel e API</td><td><a href="{LINK_VERCEL}">{LINK_VERCEL}</a> · API: <a href="{LINK_VERCEL}/docs">{LINK_VERCEL}/docs</a></td></tr>
 <tr><td>Pasta da entrega no repositório</td><td>2TIAO/GLOBAL-SOLUTION-1/ (instruções de execução no README.md)</td></tr></table>
 </body></html>"""
 
