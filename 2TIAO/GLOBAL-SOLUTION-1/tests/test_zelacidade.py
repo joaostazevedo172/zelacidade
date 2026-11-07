@@ -21,6 +21,9 @@ from src.backend.app import app  # noqa: E402
 from src.iot.anomalia import DetectorSensor, NeuronioLIF  # noqa: E402
 
 cli = TestClient(app)
+publico = TestClient(app)  # sem login (cidadão)
+_tok = cli.post("/api/login", json={"usuario": "gestor", "senha": "zelacidade2026"}).json()["token"]
+cli.headers["Authorization"] = f"Bearer {_tok}"
 IMG = ROOT / "data" / "imagens_demo"
 
 
@@ -175,3 +178,29 @@ def test_qubo_respeita_restricoes():
     dist = np.array([[1.0, 9.0], [9.0, 1.0]])
     x, _ = quantico_qubo.resolver_forca_bruta(quantico_qubo.montar_qubo(dist, np.array([.5, .5])))
     assert x.reshape(2, 2).tolist() == [[1, 0], [0, 1]]
+
+
+# ---------------- Autenticação do gestor ----------------
+def test_area_do_gestor_exige_login():
+    assert publico.get("/api/solicitacoes").status_code == 401
+    assert publico.patch("/api/solicitacoes/ZC-X", json={"status": "CONCLUIDA"}).status_code == 401
+    assert publico.get("/api/solicitacoes", headers={"Authorization": "Bearer token-falso.abc"}).status_code == 401
+
+
+def test_cidadao_acompanha_sem_login():
+    p = novo("poste apagado na frente da escola faz uma semana").json()["protocolo"]
+    assert publico.get(f"/api/solicitacoes/{p}").status_code == 200
+
+
+def test_senha_errada_e_limite_de_tentativas():
+    from src.backend import auth
+    auth._tentativas.clear()
+    for _ in range(5):
+        assert publico.post("/api/login", json={"usuario": "gestor", "senha": "errada"}).status_code == 401
+    assert publico.post("/api/login", json={"usuario": "gestor", "senha": "zelacidade2026"}).status_code == 429
+    auth._tentativas.clear()
+
+
+def test_senha_guardada_como_hash():
+    from src.backend import auth
+    assert "zelacidade2026" not in auth.SENHA_HASH and auth.conferir("zelacidade2026", auth.SENHA_HASH)

@@ -75,7 +75,7 @@ O cidadão descreve o problema **do jeito dele** (texto livre + foto opcional). 
 | IA Generativa / redes neurais | Autoencoder (família dos VAEs) que reconstrói o padrão normal do sensor; resposta em linguagem natural por template (LLM opcional) | `src/iot/anomalia.py`, `src/backend/resposta.py` |
 | Visão computacional | CLAHE, filtro bilateral, correção de iluminação, Otsu, morfologia, contornos, Haar Cascade | `src/backend/visao.py` |
 | IoT / MQTT / Node-RED | Firmware ESP32 (Wokwi), simulador, ponte MQTT, fluxo Node-RED | `src/iot/` |
-| Governança de IA e dados | Mascaramento de PII, pseudonimização, consentimento, retenção, auditoria, revisão humana, transparência | `src/backend/governanca.py`, `db.py` |
+| Governança de IA e dados | Login do gestor (hash PBKDF2, token assinado, limite de tentativas), mascaramento de PII, pseudonimização, consentimento, retenção, auditoria, revisão humana, transparência | `src/backend/governanca.py`, `db.py` |
 | Computação neuromórfica | Neurônio Leaky Integrate-and-Fire simulado, orientado a eventos | `src/iot/anomalia.py` |
 | Computação quântica | Formulação QUBO da alocação de equipes (resolvida classicamente; exploratória) | `src/backend/quantico_qubo.py` |
 
@@ -98,7 +98,7 @@ taxa de reclassificação humana (qualidade da IA). Todos esses indicadores já 
 | Visão — presença de buraco | Acerto | 12/12 | sintética |
 | IoT — neurônio LIF | Disparos falsos em tempo seco (LIF × limiar simples) | 0 × 10–13 por sensor | simulada |
 | IoT — antecedência | Spike LIF antes do nível crítico (30 cm) | 35 a 70 min | simulada |
-| Sistema | Testes automatizados (pytest) | 23/23 aprovados | — |
+| Sistema | Testes automatizados (pytest) | 27/27 aprovados | — |
 
 Os números da base sintética são **otimistas**: o gerador usa um vocabulário limitado. O holdout manual é a melhor estimativa de uso real, e ainda assim é pequeno.
 Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e figuras em `docs/img/`.
@@ -109,7 +109,7 @@ Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e fig
 - O firmware ESP32 foi escrito para o Wokwi e **não foi compilado em hardware**. A cadeia MQTT foi testada com o simulador Python + Mosquitto.
 - O fluxo Node-RED é fornecido, mas foi testado apenas como importação; o painel principal é o React.
 - Nos testes automatizados, a integração com a Open-Meteo usou o *fallback* offline (ambiente sem internet). Na demonstração online a chamada vai para a API real, e a resposta indica a fonte usada (`open-meteo` ou `fallback-offline`).
-- A cifra do contato é demonstrativa (em produção: KMS/Vault). O modo LLM da resposta é opcional e não foi testado.
+- A cifra do contato é demonstrativa (em produção: KMS/Vault). O login do gestor usa uma conta de demonstração; em produção: contas individuais, perfis de acesso e dois fatores. O modo LLM da resposta é opcional e não foi testado.
 - O QUBO é exploratório e resolvido por força bruta clássica. Não há vantagem quântica nessa escala.
 
 ## 📁 Estrutura de pastas
@@ -129,9 +129,20 @@ Reprodução: `python scripts/avaliar_modelos.py` → `docs/metricas.json` e fig
 * **[Vídeo demonstrativo (YouTube, não listado)](https://www.youtube.com/watch?v=tYKoKnDe_Nc)**: demonstração de 4:05 com "QUERO CONCORRER".
 * **[Repositório GitHub (privado, compartilhado com fiap-tutoria)](https://github.com/joaostazevedo172/zelacidade)**: código, dados de demonstração e documentação.
 * **[Demonstração online (Vercel)](https://zelacidade.vercel.app)**: app do cidadão, acompanhamento, painel do gestor e página de privacidade, com o banco de demonstração.
+  * Painel do gestor (área restrita): usuário `gestor`, senha `zelacidade2026` (conta de demonstração).
   * A API está em [https://zelacidade.vercel.app/docs](https://zelacidade.vercel.app/docs) (Swagger).
   * Online não há broker MQTT, então o painel mostra leituras de sensores já processadas (simuladas).
   * Os dados enviados online são temporários e voltam ao estado de demonstração quando a instância é reciclada.
+
+### 🔑 Acesso para a avaliação
+
+| Área | Endereço | Login |
+|---|---|---|
+| App do cidadão (relatar e acompanhar) | https://zelacidade.vercel.app | não precisa |
+| Painel do gestor (área restrita) | https://zelacidade.vercel.app/#painel | usuário `gestor` · senha `zelacidade2026` |
+| API (Swagger) | https://zelacidade.vercel.app/docs | rotas do gestor: faça `POST /api/login` e use o token em *Authorize* |
+
+As mesmas credenciais valem para rodar localmente. É uma conta de demonstração: em produção a senha é trocada pelas variáveis `ZELA_GESTOR_USUARIO`, `ZELA_GESTOR_SENHA_HASH` e `ZELA_SEGREDO`.
 
 ### 🧠 Decisões Técnicas
 > **FastAPI + SQLite:** API leve, com documentação automática (/docs) e banco de arquivo único, fácil de rodar na correção.
@@ -166,8 +177,9 @@ mosquitto -p 1883
 python -m src.iot.ponte_mqtt --broker localhost --api http://localhost:8000
 python -m src.iot.simulador_sensores --a-partir 2026-10-03T16:00 --velocidade 1200
 
-# 4) Robô RPA (com a API rodando)
+# 4) Robô RPA (com a API rodando; faz login com a conta de demonstração do gestor)
 python -m src.backend.rpa_bot --base-url http://localhost:8000
+# Painel do gestor em http://localhost:5173/#painel → usuário gestor · senha zelacidade2026
 
 # 5) Testes e métricas
 pytest -v tests/

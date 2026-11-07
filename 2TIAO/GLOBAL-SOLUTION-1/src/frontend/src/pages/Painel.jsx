@@ -3,7 +3,8 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer,
   Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
-import { api, CATEGORIAS, STATUS, fmtData } from '../api.js'
+import { api, CATEGORIAS, STATUS, fmtData, sessao } from '../api.js'
+import { Escudo, Seta } from '../icons.jsx'
 import { Prio } from './Relatar.jsx'
 
 // Cores lidas dos tokens do :root (uma única fonte de verdade)
@@ -25,7 +26,7 @@ function Kpi({ titulo, valor, sufixo, alerta }) {
   )
 }
 
-export default function Painel() {
+function PainelConteudo({ sair }) {
   const [ind, setInd] = useState(null)
   const [lista, setLista] = useState([])
   const [sensores, setSensores] = useState([])
@@ -64,7 +65,10 @@ export default function Painel() {
           <p className="label">Painel do gestor</p>
           <h1 className="display" style={{ marginTop: 'var(--space-2)' }}>A cidade, <em>em tempo real.</em></h1>
         </div>
-        <span className="ao-vivo"><span className="dot" /> Ao vivo · atualiza a cada 2 s</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+          <span className="ao-vivo"><span className="dot" /> Ao vivo · atualiza a cada 2 s</span>
+          <button className="btn btn-ghost" onClick={sair}>Sair</button>
+        </div>
       </div>
 
       <div className="kpis reveal reveal-1">
@@ -184,4 +188,44 @@ export default function Painel() {
       </section>
     </div>
   )
+}
+
+
+// Área restrita: o painel só abre com login do gestor (token assinado, 8 h)
+function Login({ entrar }) {
+  const [usuario, setUsuario] = useState('')
+  const [senha, setSenha] = useState('')
+  const [erro, setErro] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const enviar = async e => {
+    e.preventDefault(); setErro(''); setEnviando(true)
+    try { const r = await api.login(usuario, senha); sessao.set(r.token); entrar() } catch (err) { setErro(err.message) } finally { setEnviando(false) }
+  }
+  return (
+    <div className="login reveal">
+      <p className="label">Área restrita</p>
+      <h1 className="display" style={{ margin: 'var(--space-2) 0' }}>Painel do <em>gestor.</em></h1>
+      <p className="lead">A fila completa, a revisão da IA e a troca de status ficam protegidas. O cidadão continua acompanhando o pedido só com o protocolo.</p>
+      <form className="card card-lg" onSubmit={enviar} style={{ marginTop: 'var(--space-4)' }}>
+        <label className="field"><span>Usuário</span>
+          <input className="input" id="usuario" autoComplete="username" value={usuario} onChange={e => setUsuario(e.target.value)} required /></label>
+        <label className="field"><span>Senha</span>
+          <input className="input" id="senha" type="password" autoComplete="current-password" value={senha} onChange={e => setSenha(e.target.value)} required /></label>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        <div className="form-acoes"><button className="btn btn-primary btn-block" disabled={enviando}>{enviando ? 'Entrando…' : <>Entrar <Seta /></>}</button></div>
+        <p className="nota" style={{ display: 'flex', gap: 'var(--space-1)', alignItems: 'center', marginTop: 'var(--space-2)' }}><Escudo /> Demonstração: usuário <b>gestor</b> · senha <b>zelacidade2026</b></p>
+      </form>
+    </div>
+  )
+}
+
+export default function Painel() {
+  const [logado, setLogado] = useState(() => Boolean(sessao.get()))
+  useEffect(() => {
+    const f = () => setLogado(false)
+    window.addEventListener('zela:sessao-expirada', f)
+    return () => window.removeEventListener('zela:sessao-expirada', f)
+  }, [])
+  if (!logado) return <Login entrar={() => setLogado(true)} />
+  return <PainelConteudo sair={() => { sessao.set(null); setLogado(false) }} />
 }

@@ -32,7 +32,7 @@ from pypdf import PdfReader, PdfWriter  # noqa: E402
 from reportlab.lib.units import cm  # noqa: E402
 from reportlab.pdfgen import canvas  # noqa: E402
 
-from src.backend import app as app_mod, governanca, nlp, priorizacao, quantico_qubo, rpa_bot, visao  # noqa: E402
+from src.backend import app as app_mod, auth, governanca, nlp, priorizacao, quantico_qubo, rpa_bot, visao  # noqa: E402
 from src.iot import anomalia  # noqa: E402
 
 # ------------------------------------------------------------------ DADOS DA ENTREGA
@@ -142,9 +142,23 @@ def h3(t):
     return f"<h3>{t}</h3>"
 
 
+def links_tabela(apendice=False):
+    linhas = [
+        ["Vídeo demonstrativo (YouTube, não listado)", f'<a href="{LINK_VIDEO}">{LINK_VIDEO}</a>'],
+        ["Repositório GitHub privado, compartilhado com a conta fiap-tutoria", f'<a href="{LINK_GITHUB}">{LINK_GITHUB}</a>'],
+        ["Pasta da entrega no repositório (com instruções de execução no README.md)", "2TIAO/GLOBAL-SOLUTION-1/"],
+        ["Demonstração online (Vercel): app do cidadão, painel e privacidade", f'<a href="{LINK_VERCEL}">{LINK_VERCEL}</a>'],
+        ["Documentação interativa da API", f'<a href="{LINK_VERCEL}/docs">{LINK_VERCEL}/docs</a>']]
+    if apendice:
+        return tabela("Quadro", "Links para a correção", ["Item", "Endereço"], linhas)
+    corpo = "".join(f"<tr><td>{a}</td><td>{b}</td></tr>" for a, b in linhas)  # pré-textual: sem numeração
+    return f'<figure class="tab quadro"><table><thead><tr><th>Item</th><th>Endereço</th></tr></thead><tbody>{corpo}</tbody></table></figure>' 
+
+
 def montar_html(paginas: dict) -> str:
     for k in _n:
         _n[k] = 0
+    links_q = links_tabela()
     sumario = "".join(
         f'<div class="sum n{n}"><span class="t">{t}</span><span class="pg">{paginas.get(i, "")}</span></div>'
         for n, t, i in SUMARIO)
@@ -194,6 +208,7 @@ def montar_html(paginas: dict) -> str:
         ["Retenção", "O contato expira 90 dias após o prazo; o robô RPA apaga e registra o expurgo na auditoria."],
         ["Segurança da imagem", "A recodificação JPEG remove EXIF/GPS e os rostos são desfocados antes de salvar."],
         ["Revisão de decisão automatizada (art. 20)", "O gestor pode reclassificar; a ação fica registrada como RECLASSIFICADA_HUMANO."],
+        ["Controle de acesso", "A fila completa, a troca de status e a revisão da IA exigem login do gestor: senha guardada como hash PBKDF2, token assinado (HMAC-SHA256) com validade de 8 h e limite de 5 tentativas por minuto. O cidadão acompanha o próprio pedido só com o protocolo."],
         ["Transparência", "Página Privacidade e endpoint /api/transparencia; a API nunca devolve dados de contato."],
         ["Qualidade dos dados", "Validação de tamanho do texto, coordenadas no território nacional, tipo e tamanho do arquivo e nitidez da foto."]])
     q_imp = lambda: tabela("Quadro", "Indicadores de impacto", ["Indicador", "Como é medido", "ODS", "Valor no banco de demonstração"], [
@@ -278,6 +293,12 @@ figure.cod {{ page-break-inside: auto; }}
   {sumario}
 </section>
 
+<section class="links-pre" style="page-break-after: always">
+  <h1 class="centro" style="page-break-before: avoid">LINKS DA ENTREGA</h1>
+  {links_q}
+  <p class="sem-recuo" style="margin-top: 18pt">Acesso de demonstração à área do gestor: usuário <b>gestor</b> e senha <b>zelacidade2026</b>.</p>
+</section>
+
 {h1("s1")}
 {h2("s11")}
 <p>A zeladoria urbana (tapa-buraco, iluminação pública, limpeza, poda de árvores, drenagem, calçadas e sinalização) é o serviço público que o cidadão mais percebe no dia a dia. Em São Paulo, a central SP156 recebe cerca de 30 mil ligações e 15 mil mensagens por dia, e tapa-buraco e poda estão entre os pedidos mais frequentes (PREFEITURA DE SÃO PAULO, 2022). Em 2017, a cidade chegou a acumular cerca de 250 mil solicitações de zeladoria pendentes (PREFEITURA DE SÃO PAULO, 2021). Em dias de chuva forte, o Centro de Gerenciamento de Emergências registra dezenas de pontos de alagamento, muitos ligados a bueiros entupidos (CNN BRASIL, [s. d.]).</p>
@@ -326,8 +347,10 @@ figure.cod {{ page-break-inside: auto; }}
 <p>A alocação de equipes foi formulada como QUBO, formato aceito por annealers quânticos e pelo QAOA. Trata-se de exploração: a matriz é resolvida por força bruta clássica e não interfere nas decisões do sistema.</p>
 {codigo(quantico_qubo.montar_qubo, "Montagem da matriz QUBO", "src/backend/quantico_qubo.py")}
 {h2("s25")}
-<p>O Quadro 4 apresenta como os princípios da LGPD (BRASIL, 2018) foram implementados.</p>
+<p>O Quadro 4 apresenta como os princípios da LGPD (BRASIL, 2018) foram implementados. A área do gestor é protegida por login, conforme o Código a seguir.</p>
 {q_lgpd}
+{codigo(auth.login, "Login do gestor com limite de tentativas", "src/backend/auth.py")}
+{codigo(auth.validar_token, "Validação do token assinado", "src/backend/auth.py")}
 
 {h1("s3")}
 <p>Todos os resultados a seguir foram executados e medidos pela equipe sobre as bases de demonstração descritas no Quadro 3 e podem ser reproduzidos com <span class="mono">python scripts/avaliar_modelos.py</span>.</p>
@@ -348,14 +371,15 @@ figure.cod {{ page-break-inside: auto; }}
 <p>Executado sobre o banco de demonstração, o robô encaminhou {rpa_res['encaminhadas']} solicitações, gerou {rpa_res['oficios_gerados']} ofícios (um por órgão) e escalou as solicitações com prazo vencido. O Quadro 6 mostra o início do ofício gerado para Drenagem, em que a solicitação do sensor aparece em primeiro lugar.</p>
 {pre(oficio_txt, "Ofício gerado automaticamente pelo robô RPA", f"Fonte: elaborado pelos autores ({ANO}), arquivo docs/evidencias/oficio_drenagem_exemplo.txt.")}
 {h2("s35")}
-<p>As Figuras 6 a 10 apresentam as telas do protótipo em funcionamento. A demonstração online está disponível no endereço indicado no Apêndice A.</p>
+<p>As Figuras 6 a 11 apresentam as telas do protótipo em funcionamento. A demonstração online está disponível no endereço indicado no Apêndice A.</p>
 {fig("01_relatar_previa_ia.png", "Relato com prévia da IA e aviso de dados pessoais", "72%")}
 {fig("02_resultado_protocolo.png", "Protocolo, prioridade explicada, CPF removido e análise da foto", "72%")}
 {fig("03_acompanhar.png", "Acompanhamento com etapas e trilha de auditoria", "72%")}
+{fig("08_login_gestor.png", "Login da área restrita do gestor", "72%")}
 {fig("pdf_painel_topo.png", "Painel do gestor com indicadores e gráficos", "72%")}
 {fig("05_fila_iot.png", "Fila de atendimento com as solicitações geradas por sensores no topo", "100%")}
 {h2("s36")}
-<p>Os 23 testes automatizados (pytest) cobrem NLP, LGPD, validação, priorização, duplicados, visão, upload inválido, LIF, autoencoder, abertura de solicitação por IoT, robô RPA (inclusive prazo vencido), revisão humana, indicadores e QUBO. Todos foram aprovados (Quadro 7).</p>
+<p>Os 27 testes automatizados (pytest) cobrem NLP, LGPD, validação, priorização, duplicados, visão, upload inválido, LIF, autoencoder, abertura de solicitação por IoT, robô RPA (inclusive prazo vencido), revisão humana, indicadores, QUBO e o login do gestor (acesso negado sem token, senha guardada como hash e limite de tentativas). Todos foram aprovados (Quadro 7).</p>
 {pre(pytest_txt, "Resultado dos testes automatizados", f"Fonte: elaborado pelos autores ({ANO}), arquivo docs/evidencias/evidencia_testes_pytest.txt.")}
 {h2("s37")}
 <p>O Quadro 8 apresenta os indicadores propostos para medir o impacto. Em um piloto real, a comparação seria feita antes e depois da implantação em uma subprefeitura, ao longo de três meses.</p>
@@ -370,7 +394,7 @@ figure.cod {{ page-break-inside: auto; }}
 <li>O firmware do ESP32 foi escrito para o Wokwi e não foi testado em hardware; o fluxo MQTT foi testado com simulador.</li>
 <li>Nos testes automatizados, a integração com a Open-Meteo usou o modo offline (sem internet); na demonstração online, a chamada vai para a API real e a resposta indica a fonte usada.</li>
 <li>A demonstração online usa armazenamento temporário: os dados enviados são descartados quando a instância é reciclada, e não há broker MQTT (o painel mostra leituras simuladas já processadas).</li>
-<li>A cifra do contato é demonstrativa; em produção, seriam necessários gerenciador de chaves, HTTPS e autenticação do painel do gestor.</li>
+<li>A cifra do contato é demonstrativa, e o login do gestor usa uma única conta de demonstração; em produção, seriam necessários gerenciador de chaves, contas individuais com perfis de acesso e autenticação em dois fatores.</li>
 <li>O LIF é uma simulação em software, e o QUBO é resolvido por força bruta clássica, sem vantagem quântica nessa escala.</li>
 </ul>
 {h2("s42")}
@@ -395,12 +419,7 @@ figure.cod {{ page-break-inside: auto; }}
 </div>
 
 <h1 id="apA" class="centro">APÊNDICE A – LINKS DA ENTREGA</h1>
-{tabela("Quadro", "Links para a correção", ["Item", "Endereço"], [
-    ["Vídeo demonstrativo (YouTube, não listado)", f'<a href="{LINK_VIDEO}">{LINK_VIDEO}</a>'],
-    ["Repositório GitHub privado, compartilhado com a conta fiap-tutoria", f'<a href="{LINK_GITHUB}">{LINK_GITHUB}</a>'],
-    ["Pasta da entrega no repositório (com instruções de execução no README.md)", "2TIAO/GLOBAL-SOLUTION-1/"],
-    ["Demonstração online (Vercel): app do cidadão, painel e privacidade", f'<a href="{LINK_VERCEL}">{LINK_VERCEL}</a>'],
-    ["Documentação interativa da API", f'<a href="{LINK_VERCEL}/docs">{LINK_VERCEL}/docs</a>']])}
+{links_tabela(apendice=True)}
 </body></html>"""
 
 

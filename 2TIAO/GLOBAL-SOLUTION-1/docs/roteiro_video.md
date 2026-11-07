@@ -14,7 +14,7 @@
 | 2:30–3:25 | Miriã | Terminal + Painel | Rodar `python -m src.iot.simulador_sensores --a-partir 2026-10-03T16:30 --velocidade 1200`. Mostrar a ponte imprimindo "spike" e depois "ALERTA → solicitação ZC-…". No painel: o gráfico dos sensores subindo e a solicitação **IoT P1** no topo da fila. Explicar o LIF (0 disparo falso × 10–13 do limiar simples) e o autoencoder. Mostrar o Wokwi rapidamente (se der). |
 | 3:25–3:55 | João Pedro | Terminal + pasta `data/rpa_saida` | Rodar `python -m src.backend.rpa_bot`. Abrir o ofício gerado para Drenagem e o e-mail da caixa de saída. Mostrar no painel que os status passaram para ENCAMINHADA/ESCALADA. |
 | 3:55–4:20 | João Pedro | Painel > reclassificar + aba Privacidade | Revisão humana: o gestor corrige a categoria (fica auditado). Página de transparência LGPD. |
-| 4:20–4:45 | Miriã | `pytest -v` + `docs/img/*.png` | Testes 23/23. Resultados: NLP 92,9% no holdout manual, visão IoU 0,91, alertas 35–70 min antes. Dizer que as bases são **simuladas** e citar as limitações. QUBO quântico como exploração. |
+| 4:20–4:45 | Miriã | `pytest -v` + `docs/img/*.png` | Testes 27/27. Resultados: NLP 92,9% no holdout manual, visão IoU 0,91, alertas 35–70 min antes. Dizer que as bases são **simuladas** e citar as limitações. QUBO quântico como exploração. |
 | 4:45–5:00 | Miriã | Slide final | Impacto e como medi-lo (tempo de resolução, % no prazo, duplicados evitados, antecedência dos alertas). Agradecimento. |
 
 **Dicas:** grave em 1080p, aumente o zoom do terminal, corte as esperas na edição e confira se o vídeo tem **no máximo 5:00**.

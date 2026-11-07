@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 from collections import defaultdict
 from datetime import datetime
 from email.message import EmailMessage
@@ -134,6 +135,10 @@ if __name__ == "__main__":
     ap.add_argument("--base-url", default="http://localhost:8000")
     a = ap.parse_args()
     with httpx.Client(base_url=a.base_url, timeout=30) as c:
+        # o robô usa uma conta de gestor (credenciais por variável de ambiente; padrão = demonstração)
+        tok = c.post("/api/login", json={"usuario": os.getenv("ZELA_GESTOR_USUARIO", "gestor"),
+                                         "senha": os.getenv("ZELA_GESTOR_SENHA", "zelacidade2026")}).json()["token"]
+        c.headers["Authorization"] = f"Bearer {tok}"
         r = executar(c)
     r.pop("indicadores")
     print(json.dumps(r, indent=2, ensure_ascii=False))

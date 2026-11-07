@@ -1,8 +1,18 @@
 // Cliente da API REST do ZelaCidade
 const BASE = import.meta.env.VITE_API_URL || ''
 
+// Token do gestor: fica só nesta aba (sessionStorage) e expira em 8 h no servidor
+const CHAVE = 'zela_token'
+export const sessao = {
+  get: () => { try { return sessionStorage.getItem(CHAVE) } catch { return null } },
+  set: t => { try { t ? sessionStorage.setItem(CHAVE, t) : sessionStorage.removeItem(CHAVE) } catch { /* sem storage */ } },
+}
+
 async function req(caminho, opcoes = {}) {
+  const tok = sessao.get()
+  if (tok) opcoes = { ...opcoes, headers: { ...(opcoes.headers || {}), Authorization: `Bearer ${tok}` } }
   const r = await fetch(BASE + caminho, opcoes)
+  if (r.status === 401 && tok) { sessao.set(null); window.dispatchEvent(new Event('zela:sessao-expirada')) }
   const corpo = await r.json().catch(() => ({}))
   if (!r.ok) {
     const det = corpo.detail
@@ -12,6 +22,9 @@ async function req(caminho, opcoes = {}) {
 }
 
 export const api = {
+  login: (usuario, senha) => req('/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, senha }),
+  }),
   classificar: texto => req('/api/classificar', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }),
   }),

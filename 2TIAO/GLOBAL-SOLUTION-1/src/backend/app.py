@@ -15,13 +15,13 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sklearn.metrics.pairwise import cosine_similarity
 
-from . import clima, db, governanca, priorizacao, resposta, visao
+from . import auth, clima, db, governanca, priorizacao, resposta, visao
 from .nlp import CATEGORIAS_LEGIVEIS, ClassificadorNLP
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -124,6 +124,11 @@ def registrar(texto: str, lat: float, lng: float, bairro: str = "", contato: str
 
 
 # ---------------------------------------------------------------------------
+class LoginIn(BaseModel):
+    usuario: str
+    senha: str
+
+
 class TextoIn(BaseModel):
     texto: str
 
@@ -154,6 +159,15 @@ def saude():
     return {"ok": True, "versao": app.version}
 
 
+@app.post("/api/login")
+def login(body: LoginIn, request: Request):
+    """Login do gestor: devolve um token válido por 8 h (enviar como 'Authorization: Bearer <token>')."""
+    r = auth.login(body.usuario, body.senha, request.client.host if request.client else "?")
+    with db.conexao() as con:
+        db.auditar(con, None, "LOGIN_GESTOR", body.usuario)
+    return r
+
+
 @app.post("/api/classificar")
 def classificar(body: TextoIn):
     """Prévia em tempo real para o formulário (não grava nada)."""
@@ -174,7 +188,8 @@ async def criar_solicitacao(texto: str = Form(...), lat: float = Form(...), lng:
 
 
 @app.get("/api/solicitacoes")
-def listar(status: str | None = None, categoria: str | None = None, limite: int = 500):
+def listar(status: str | None = None, categoria: str | None = None, limite: int = 500,
+           _gestor: str = Depends(auth.exigir_gestor)):
     q, args = "SELECT * FROM solicitacoes WHERE 1=1", []
     if status:
         q += " AND status=?"; args.append(status)
@@ -200,7 +215,7 @@ def detalhe(protocolo: str):
 
 
 @app.patch("/api/solicitacoes/{protocolo}")
-def atualizar_status(protocolo: str, body: StatusIn):
+def atualizar_status(protocolo: str, body: StatusIn, gestor: str = Depends(auth.exigir_gestor)):
     if body.status not in STATUS_VALIDOS:
         raise HTTPException(422, f"Status deve ser um de {STATUS_VALIDOS}")
     with db.conexao() as con:
